@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 
+
 class RecommendWeights(BaseModel):
     housing: float = Field(default=0)
     noise: float = Field(default=0)
@@ -8,9 +9,11 @@ class RecommendWeights(BaseModel):
     traffic: float = Field(default=0)
     population: float = Field(default=0)
 
+
 class RecommendRequest(BaseModel):
     region_code: str
     weights: RecommendWeights
+
 
 class TopRegionItem(BaseModel):
     region_code: str
@@ -19,6 +22,7 @@ class TopRegionItem(BaseModel):
     admin_name: str
     weighted_score: float
 
+
 class CategoryScores(BaseModel):
     housing: float
     noise: float
@@ -26,6 +30,7 @@ class CategoryScores(BaseModel):
     convenience: float
     traffic: float
     population: float
+
 
 class RecommendResponse(BaseModel):
     top_regions: list[TopRegionItem]
