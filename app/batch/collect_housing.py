@@ -6,19 +6,32 @@ from app.services.collectors.housing_collector import (
 def main() -> None:
     collector = HousingCollector()
 
-    result = collector.collect_officetel(
+    officetel = collector.collect_officetel(
         lawd_cd="11110",
         deal_ymd="202407",
     )
 
     print(
-        f"count={len(result)}"
+        f"officetel={len(officetel)}"
     )
 
-    if result:
-        print(
-            result[0]
-        )
+    rowhouse = collector.collect_rowhouse(
+        lawd_cd="11110",
+        deal_ymd="202407",
+    )
+
+    print(
+        f"rowhouse={len(rowhouse)}"
+    )
+
+    apartment = collector.collect_apartment(
+        lawd_cd="11110",
+        deal_ymd="202407",
+    )
+
+    print(
+        f"apartment={len(apartment)}"
+    )
 
 
 if __name__ == "__main__":

@@ -14,60 +14,73 @@ class HousingCollector:
         lawd_cd: str,
         deal_ymd: str,
     ) -> list[dict]:
-        xml_text = self.client.get_officetel_rent(
-            lawd_cd=lawd_cd,
-            deal_ymd=deal_ymd,
+        return self._collect(
+            xml_text=self.client.get_officetel_rent(
+                lawd_cd=lawd_cd,
+                deal_ymd=deal_ymd,
+            ),
+            housing_type="officetel",
         )
 
-        return self.parse_officetel_response(
-            xml_text=xml_text,
+    def collect_rowhouse(
+        self,
+        lawd_cd: str,
+        deal_ymd: str,
+    ) -> list[dict]:
+        return self._collect(
+            xml_text=self.client.get_rowhouse_rent(
+                lawd_cd=lawd_cd,
+                deal_ymd=deal_ymd,
+            ),
+            housing_type="rowhouse",
         )
 
-    def parse_officetel_response(
+    def collect_apartment(
+        self,
+        lawd_cd: str,
+        deal_ymd: str,
+    ) -> list[dict]:
+        return self._collect(
+            xml_text=self.client.get_apartment_rent(
+                lawd_cd=lawd_cd,
+                deal_ymd=deal_ymd,
+            ),
+            housing_type="apartment",
+        )
+
+    def _collect(
         self,
         xml_text: str,
+        housing_type: str,
     ) -> list[dict]:
-        root = ET.fromstring(
-            xml_text,
-        )
+        root = ET.fromstring(xml_text)
 
-        items = root.findall(
-            ".//item",
-        )
+        results = []
 
-        results: list[dict] = []
-
-        for item in items:
-            deposit = self._parse_money(
-                item.findtext(
-                    "deposit",
-                    default="0",
-                ),
-            )
-
-            monthly_rent = self._parse_money(
-                item.findtext(
-                    "monthlyRent",
-                    default="0",
-                ),
-            )
-
+        for item in root.findall(".//item"):
             results.append(
                 {
+                    "housing_type": housing_type,
                     "sgg_cd": item.findtext(
                         "sggCd",
-                        default="",
-                    ),
-                    "sgg_name": item.findtext(
-                        "sggNm",
                         default="",
                     ),
                     "umd_nm": item.findtext(
                         "umdNm",
                         default="",
                     ),
-                    "deposit": deposit,
-                    "monthly_rent": monthly_rent,
+                    "deposit": self._parse_money(
+                        item.findtext(
+                            "deposit",
+                            default="0",
+                        )
+                    ),
+                    "monthly_rent": self._parse_money(
+                        item.findtext(
+                            "monthlyRent",
+                            default="0",
+                        )
+                    ),
                     "contract_term": item.findtext(
                         "contractTerm",
                         default="",
@@ -85,8 +98,6 @@ class HousingCollector:
         self,
         value: str,
     ) -> int:
-        value = value.strip()
-
         if not value:
             return 0
 
@@ -94,5 +105,5 @@ class HousingCollector:
             value.replace(
                 ",",
                 "",
-            )
+            ).strip()
         )
