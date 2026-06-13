@@ -3,3 +3,4 @@ from app.models.raw_dataset_value import RawDatasetValue
 from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
 from app.models.region_mapping import RegionMapping
+from app.models.region_feature import RegionFeature
