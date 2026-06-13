@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.models.region import Region
+from app.models.region_mapping import RegionMapping
 
 
 class RegionMapper:
