@@ -11,7 +11,10 @@ class Settings(BaseSettings):
     DB_USER: str = ""
     DB_PASSWORD: str = ""
 
-    MOLIT_API_KEY: str = ""
+    MOLIT_OFFICETEL_API_KEY: str = ""
+    MOLIT_ROWHOUSE_API_KEY: str = ""
+    MOLIT_APARTMENT_API_KEY: str = ""
+
     SEMAS_API_KEY: str = ""
     MOIS_API_KEY: str = ""
 

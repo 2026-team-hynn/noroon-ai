@@ -10,6 +10,7 @@ class MolitClient:
         self,
         service_name: str,
         operation_name: str,
+        api_key: str,
         lawd_cd: str,
         deal_ymd: str,
         page_no: int = 1,
@@ -22,7 +23,7 @@ class MolitClient:
                 f"{operation_name}"
             ),
             params={
-                "serviceKey": settings.MOLIT_API_KEY,
+                "serviceKey": api_key,
                 "LAWD_CD": lawd_cd,
                 "DEAL_YMD": deal_ymd,
                 "pageNo": page_no,
@@ -30,6 +31,13 @@ class MolitClient:
             },
             timeout=30,
         )
+
+        if response.status_code != 200:
+            print("==== ERROR URL ====")
+            print(response.url)
+
+            print("==== ERROR BODY ====")
+            print(response.text)
 
         response.raise_for_status()
 
@@ -43,6 +51,7 @@ class MolitClient:
         return self._request(
             service_name="RTMSDataSvcOffiRent",
             operation_name="getRTMSDataSvcOffiRent",
+            api_key=settings.MOLIT_OFFICETEL_API_KEY,
             lawd_cd=lawd_cd,
             deal_ymd=deal_ymd,
         )
@@ -55,6 +64,7 @@ class MolitClient:
         return self._request(
             service_name="RTMSDataSvcRHRent",
             operation_name="getRTMSDataSvcRHRent",
+            api_key=settings.MOLIT_ROWHOUSE_API_KEY,
             lawd_cd=lawd_cd,
             deal_ymd=deal_ymd,
         )
@@ -67,6 +77,7 @@ class MolitClient:
         return self._request(
             service_name="RTMSDataSvcAptRent",
             operation_name="getRTMSDataSvcAptRent",
+            api_key=settings.MOLIT_APARTMENT_API_KEY,
             lawd_cd=lawd_cd,
             deal_ymd=deal_ymd,
         )
