@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     DB_USER: str = ""
     DB_PASSWORD: str = ""
 
+    MOLIT_API_KEY: str = ""
+    SEMAS_API_KEY: str = ""
+    MOIS_API_KEY: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",

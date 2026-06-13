@@ -6,25 +6,36 @@ from app.core.config import settings
 class MolitClient:
     BASE_URL = (
         "https://apis.data.go.kr/1613000/"
+        "RTMSDataSvcOffiRent/"
     )
 
-    def get(
+    def get_officetel_rent(
         self,
-        endpoint: str,
-        params: dict,
-    ) -> dict:
-        request_params = {
-            **params,
-            "serviceKey": settings.MOLIT_API_KEY,
-            "_type": "json",
-        }
-
+        lawd_cd: str,
+        deal_ymd: str,
+        page_no: int = 1,
+        num_of_rows: int = 100,
+    ) -> str:
         response = requests.get(
-            f"{self.BASE_URL}{endpoint}",
-            params=request_params,
+            self.BASE_URL
+            + "getRTMSDataSvcOffiRent",
+            params={
+                "serviceKey": settings.MOLIT_API_KEY,
+                "LAWD_CD": lawd_cd,
+                "DEAL_YMD": deal_ymd,
+                "pageNo": page_no,
+                "numOfRows": num_of_rows,
+            },
             timeout=30,
         )
 
         response.raise_for_status()
 
-        return response.json()
+        with open(
+            "officetel_response.xml",
+            "w",
+            encoding="utf-8",
+        ) as file:
+            file.write(response.text)
+
+        return response.text
