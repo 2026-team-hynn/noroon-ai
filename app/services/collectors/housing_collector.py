@@ -58,6 +58,33 @@ class HousingCollector:
         results = []
 
         for item in root.findall(".//item"):
+            deposit = self._parse_money(
+                item.findtext(
+                    "deposit",
+                    default="0",
+                )
+            )
+
+            monthly_rent = self._parse_money(
+                item.findtext(
+                    "monthlyRent",
+                    default="0",
+                )
+            )
+
+            contract_term = self._parse_contract_term(
+                item.findtext(
+                    "contractTerm",
+                    default="",
+                )
+            )
+
+            monthly_cost = self._calculate_monthly_cost(
+                deposit=deposit,
+                monthly_rent=monthly_rent,
+                contract_term=contract_term,
+            )
+
             results.append(
                 {
                     "housing_type": housing_type,
@@ -69,22 +96,10 @@ class HousingCollector:
                         "umdNm",
                         default="",
                     ),
-                    "deposit": self._parse_money(
-                        item.findtext(
-                            "deposit",
-                            default="0",
-                        )
-                    ),
-                    "monthly_rent": self._parse_money(
-                        item.findtext(
-                            "monthlyRent",
-                            default="0",
-                        )
-                    ),
-                    "contract_term": item.findtext(
-                        "contractTerm",
-                        default="",
-                    ),
+                    "deposit": deposit,
+                    "monthly_rent": monthly_rent,
+                    "contract_term": contract_term,
+                    "monthly_cost": monthly_cost,
                     "deal_year": item.findtext(
                         "dealYear",
                         default="",
@@ -107,3 +122,31 @@ class HousingCollector:
                 "",
             ).strip()
         )
+
+    def _parse_contract_term(
+        self,
+        value: str,
+    ) -> int:
+        if not value:
+            return 24
+
+        value = value.strip()
+
+        if not value:
+            return 24
+
+        return 24
+
+    def _calculate_monthly_cost(
+        self,
+        deposit: int,
+        monthly_rent: int,
+        contract_term: int,
+    ) -> float:
+        if monthly_rent == 0:
+            return deposit / contract_term
+
+        return (
+            deposit
+            + (monthly_rent * contract_term)
+        ) / contract_term
