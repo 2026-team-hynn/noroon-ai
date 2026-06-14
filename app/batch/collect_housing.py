@@ -2,6 +2,9 @@ from app.core.database import SessionLocal
 from app.services.collectors.housing_collector import (
     HousingCollector,
 )
+from app.services.housing_aggregator import (
+    HousingAggregator,
+)
 from app.utils.region_mapper import (
     RegionMapper,
 )
@@ -37,9 +40,15 @@ def main() -> None:
     failed_count = 0
 
     try:
+        filtered_rows = []
+
         for row in housing_rows:
             if row["deal_year"] != "2025":
                 continue
+
+            filtered_rows.append(
+                row
+            )
 
             region_code = (
                 RegionMapper.find_region_code(
@@ -53,12 +62,57 @@ def main() -> None:
                 failed_count += 1
                 continue
 
-            row["region_code"] = region_code
+            row["region_code"] = (
+                region_code
+            )
 
             mapped_count += 1
 
+        officetel_mode = (
+            HousingAggregator.get_mode_monthly_cost(
+                filtered_rows,
+                "officetel",
+            )
+        )
+
+        rowhouse_mode = (
+            HousingAggregator.get_mode_monthly_cost(
+                filtered_rows,
+                "rowhouse",
+            )
+        )
+
+        apartment_mode = (
+            HousingAggregator.get_mode_monthly_cost(
+                filtered_rows,
+                "apartment",
+            )
+        )
+
+        average_cost = (
+            HousingAggregator.get_average_cost(
+                [
+                    officetel_mode,
+                    rowhouse_mode,
+                    apartment_mode,
+                ]
+            )
+        )
+
         print(
-            f"total={len(housing_rows)}"
+            f"officetel_mode={officetel_mode}"
+        )
+
+        print(
+            f"rowhouse_mode={rowhouse_mode}"
+        )
+
+        print(
+            f"apartment_mode={apartment_mode}"
+        )
+
+        print(
+            f"average_cost={average_cost}"
         )
 
         print(
