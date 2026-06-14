@@ -1,7 +1,34 @@
 from collections import Counter
+from collections import defaultdict
 
 
 class HousingAggregator:
+    @staticmethod
+    def get_region_monthly_costs(
+        rows: list[dict],
+    ) -> dict[str, float]:
+        grouped = defaultdict(list)
+
+        for row in rows:
+            grouped[
+                row["umd_nm"]
+            ].append(
+                round(
+                    row["monthly_cost"],
+                    0,
+                )
+            )
+
+        result = {}
+
+        for region_name, costs in grouped.items():
+            result[region_name] = (
+                Counter(costs)
+                .most_common(1)[0][0]
+            )
+
+        return result
+
     @staticmethod
     def get_mode_monthly_cost(
         rows: list[dict],
