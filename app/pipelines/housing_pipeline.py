@@ -65,35 +65,35 @@ class HousingPipeline:
         logger.info(
             "Housing collection started (%s)",
             deal_ymd,
-        )
+)
 
         for lawd_cd in cls.SEOUL_SIGUNGU_CODES:
 
             logger.info(
-                "Collecting LAWD_CD=%s",
-                lawd_cd,
-            )
+            "Collecting LAWD_CD=%s",
+            lawd_cd,
+    )
 
             housing_rows.extend(
-                collector.collect_officetel(
-                    lawd_cd=lawd_cd,
-                    deal_ymd=deal_ymd,
-                )
-            )
+            collector.collect_officetel(
+            lawd_cd=lawd_cd,
+            deal_ymd=deal_ymd,
+        )
+    )
 
             housing_rows.extend(
-                collector.collect_rowhouse(
-                    lawd_cd=lawd_cd,
-                    deal_ymd=deal_ymd,
-                )
-            )
+            collector.collect_rowhouse(
+            lawd_cd=lawd_cd,
+            deal_ymd=deal_ymd,
+        )
+    )
 
             housing_rows.extend(
-                collector.collect_apartment(
-                    lawd_cd=lawd_cd,
-                    deal_ymd=deal_ymd,
-                )
-            )
+            collector.collect_apartment(
+            lawd_cd=lawd_cd,
+            deal_ymd=deal_ymd,
+        )
+    )
 
         mapped_count = 0
         failed_count = 0
