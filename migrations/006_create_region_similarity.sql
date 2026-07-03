@@ -51,5 +51,5 @@ CREATE TABLE region_similarity (
     CONSTRAINT chk_not_same_region
         CHECK (
             region_code <> similar_region_code
-        )
+        )    
 );
