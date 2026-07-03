@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 from app.models.cleaned_dataset_value import (
     CleanedDatasetValue,
 )
+from app.repositories.dataset_repository import (
+    DatasetRepository,
+)
 
 
 class HousingCleanedDatasetService:
@@ -17,31 +20,22 @@ class HousingCleanedDatasetService:
         metric_key: str,
         metric_value: float,
     ) -> None:
-        existing = (
-            db.query(
-                CleanedDatasetValue
-            )
-            .filter(
-                CleanedDatasetValue.dataset_code
-                == cls.DATASET_CODE,
-                CleanedDatasetValue.region_code
-                == region_code,
-                CleanedDatasetValue.metric_key
-                == metric_key,
-                CleanedDatasetValue.data_version
-                == cls.DATA_VERSION,
-            )
-            .first()
+
+        existing = DatasetRepository.find_metric(
+            db=db,
+            dataset_code=cls.DATASET_CODE,
+            region_code=region_code,
+            metric_key=metric_key,
+            data_version=cls.DATA_VERSION,
         )
 
         if existing:
-            existing.metric_value = (
-                metric_value
-            )
+            existing.metric_value = metric_value
             return
 
-        db.add(
-            CleanedDatasetValue(
+        DatasetRepository.save(
+            db=db,
+            dataset=CleanedDatasetValue(
                 dataset_code=cls.DATASET_CODE,
                 region_code=region_code,
                 metric_key=metric_key,
@@ -49,7 +43,7 @@ class HousingCleanedDatasetService:
                 aggregation_method="mode",
                 normalization_method=None,
                 data_version=cls.DATA_VERSION,
-            )
+            ),
         )
 
     @classmethod
@@ -62,6 +56,7 @@ class HousingCleanedDatasetService:
         apartment_mode: float,
         housing_cost: float,
     ) -> None:
+
         cls.save_metric(
             db=db,
             region_code=region_code,
