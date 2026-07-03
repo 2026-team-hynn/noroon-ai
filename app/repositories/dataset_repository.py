@@ -8,15 +8,18 @@ from app.models.cleaned_dataset_value import (
 class DatasetRepository:
 
     @staticmethod
-    def find_metric(
+    def upsert_metric(
         db: Session,
         dataset_code: str,
         region_code: str,
         metric_key: str,
+        metric_value: float,
+        aggregation_method: str,
+        normalization_method: str | None,
         data_version: str,
-    ) -> CleanedDatasetValue | None:
+    ) -> None:
 
-        return (
+        existing = (
             db.query(CleanedDatasetValue)
             .filter(
                 CleanedDatasetValue.dataset_code == dataset_code,
@@ -27,10 +30,20 @@ class DatasetRepository:
             .first()
         )
 
-    @staticmethod
-    def save(
-        db: Session,
-        dataset: CleanedDatasetValue,
-    ) -> None:
+        if existing:
+            existing.metric_value = metric_value
+            existing.aggregation_method = aggregation_method
+            existing.normalization_method = normalization_method
+            return
 
-        db.add(dataset)
+        db.add(
+            CleanedDatasetValue(
+                dataset_code=dataset_code,
+                region_code=region_code,
+                metric_key=metric_key,
+                metric_value=metric_value,
+                aggregation_method=aggregation_method,
+                normalization_method=normalization_method,
+                data_version=data_version,
+            )
+        )
