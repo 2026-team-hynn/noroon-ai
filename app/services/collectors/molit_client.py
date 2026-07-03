@@ -17,23 +17,23 @@ class MolitClient(BaseApiClient):
         deal_ymd: str,
         page_no: int = 1,
         num_of_rows: int = 100,
-    ) -> str:
+) -> str:
 
         endpoint = (
-            f"{service_name}/"
-            f"{operation_name}"
-        )
+        f"{service_name}/"
+        f"{operation_name}"
+    )
 
         return self.get(
-            endpoint=endpoint,
-            params={
-                "serviceKey": api_key,
-                "LAWD_CD": lawd_cd,
-                "DEAL_YMD": deal_ymd,
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
-            },
-        )
+        endpoint=endpoint,
+        params={
+            "serviceKey": api_key,
+            "LAWD_CD": lawd_cd,
+            "DEAL_YMD": deal_ymd,
+            "pageNo": page_no,
+            "numOfRows": num_of_rows,
+        },
+    )
 
     def get_officetel_rent(
         self,

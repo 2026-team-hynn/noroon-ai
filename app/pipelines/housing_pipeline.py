@@ -14,38 +14,86 @@ from app.services.housing_cleaned_dataset_service import (
 from app.services.housing_report import (
     HousingReport,
 )
+from app.utils.logger import get_logger
 from app.utils.region_mapper import (
     RegionMapper,
 )
 
+logger = get_logger(__name__)
+
 
 class HousingPipeline:
-    @staticmethod
+    SEOUL_SIGUNGU_CODES = [
+        "11110",  # 종로구
+        "11140",  # 중구
+        "11170",  # 용산구
+        "11200",  # 성동구
+        "11215",  # 광진구
+        "11230",  # 동대문구
+        "11260",  # 중랑구
+        "11290",  # 성북구
+        "11305",  # 강북구
+        "11320",  # 도봉구
+        "11350",  # 노원구
+        "11380",  # 은평구
+        "11410",  # 서대문구
+        "11440",  # 마포구
+        "11470",  # 양천구
+        "11500",  # 강서구
+        "11530",  # 구로구
+        "11545",  # 금천구
+        "11560",  # 영등포구
+        "11590",  # 동작구
+        "11620",  # 관악구
+        "11650",  # 서초구
+        "11680",  # 강남구
+        "11710",  # 송파구
+        "11740",  # 강동구
+    ]
+
+    @classmethod
     def run(
+        cls,
         db: Session,
+        deal_ymd: str = "202507",
     ) -> None:
+
         collector = HousingCollector()
 
-        officetel = collector.collect_officetel(
-            lawd_cd="11110",
-            deal_ymd="202507",
+        housing_rows = []
+
+        logger.info(
+            "Housing collection started (%s)",
+            deal_ymd,
         )
 
-        rowhouse = collector.collect_rowhouse(
-            lawd_cd="11110",
-            deal_ymd="202507",
-        )
+        for lawd_cd in cls.SEOUL_SIGUNGU_CODES:
 
-        apartment = collector.collect_apartment(
-            lawd_cd="11110",
-            deal_ymd="202507",
-        )
+            logger.info(
+                "Collecting LAWD_CD=%s",
+                lawd_cd,
+            )
 
-        housing_rows = (
-            officetel
-            + rowhouse
-            + apartment
-        )
+            housing_rows.extend(
+                collector.collect_officetel(
+                    lawd_cd=lawd_cd,
+                    deal_ymd=deal_ymd,
+                )
+            )
+
+            housing_rows.extend(
+                collector.collect_rowhouse(
+                    lawd_cd=lawd_cd,
+                    deal_ymd=deal_ymd,
+                )
+            )
+
+            housing_rows.extend(
+                collector.collect_apartment(
+                    lawd_cd=lawd_cd,
+                    deal_ymd=deal_ymd,
+                )
+            )
 
         mapped_count = 0
         failed_count = 0
@@ -53,15 +101,14 @@ class HousingPipeline:
         filtered_rows = []
 
         for row in housing_rows:
-            if row["deal_year"] != "2025":
+
+            if row["deal_year"] != deal_ymd[:4]:
                 continue
 
-            region_code = (
-                RegionMapper.find_region_code(
-                    db=db,
-                    sigungu_code=row["sgg_cd"],
-                    region_name=row["umd_nm"],
-                )
+            region_code = RegionMapper.find_region_code(
+                db=db,
+                sigungu_code=row["sgg_cd"],
+                region_name=row["umd_nm"],
             )
 
             if region_code is None:
@@ -70,29 +117,18 @@ class HousingPipeline:
 
             row["region_code"] = region_code
 
-            filtered_rows.append(
-                row
-            )
+            filtered_rows.append(row)
 
             mapped_count += 1
 
-        region_rows = defaultdict(
-            list
-        )
+        region_rows = defaultdict(list)
 
         for row in filtered_rows:
-            region_rows[
-                row["region_code"]
-            ].append(
-                row
-            )
+            region_rows[row["region_code"]].append(row)
 
         region_count = 0
 
-        for (
-            region_code,
-            rows,
-        ) in region_rows.items():
+        for region_code, rows in region_rows.items():
 
             officetel_mode = (
                 HousingAggregator.get_mode_monthly_cost(
@@ -147,6 +183,7 @@ class HousingPipeline:
             failed_count=failed_count,
         )
 
-        print(
-            f"saved_region_count={region_count}"
+        logger.info(
+            "Saved region count=%s",
+            region_count,
         )
