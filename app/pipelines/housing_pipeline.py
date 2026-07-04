@@ -83,12 +83,6 @@ class HousingPipeline:
 
             for housing_type in cls.HOUSING_TYPES:
 
-                logger.info(
-                    "Collecting %s (%s)",
-                    housing_type,
-                    lawd_cd,
-                )
-
                 housing_rows.extend(
                     collector.collect(
                         housing_type=housing_type,
@@ -126,42 +120,39 @@ class HousingPipeline:
         region_rows = defaultdict(list)
 
         for row in filtered_rows:
-            region_rows[row["region_code"]].append(row)
+
+            region_rows[
+                row["region_code"]
+            ].append(
+                row
+            )
 
         region_count = 0
 
-        for region_code, rows in region_rows.items():
+        for (
+            region_code,
+            rows,
+        ) in region_rows.items():
 
-            officetel_mode = HousingAggregator.get_mode_monthly_cost(
-                rows,
-                "officetel",
-            )
-
-            rowhouse_mode = HousingAggregator.get_mode_monthly_cost(
-                rows,
-                "rowhouse",
-            )
-
-            apartment_mode = HousingAggregator.get_mode_monthly_cost(
-                rows,
-                "apartment",
-            )
-
-            housing_cost = HousingAggregator.get_average_cost(
-                [
-                    officetel_mode,
-                    rowhouse_mode,
-                    apartment_mode,
-                ]
+            metrics = HousingAggregator.build_metrics(
+                rows
             )
 
             HousingCleanedDatasetService.save_region_metrics(
                 db=db,
                 region_code=region_code,
-                officetel_mode=officetel_mode,
-                rowhouse_mode=rowhouse_mode,
-                apartment_mode=apartment_mode,
-                housing_cost=housing_cost,
+                officetel_mode=metrics[
+                    "officetel_mode"
+                ],
+                rowhouse_mode=metrics[
+                    "rowhouse_mode"
+                ],
+                apartment_mode=metrics[
+                    "apartment_mode"
+                ],
+                housing_cost=metrics[
+                    "housing_cost"
+                ],
             )
 
             region_count += 1
