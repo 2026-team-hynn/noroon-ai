@@ -1,8 +1,5 @@
 from sqlalchemy.orm import Session
 
-from app.models.cleaned_dataset_value import (
-    CleanedDatasetValue,
-)
 from app.repositories.dataset_repository import (
     DatasetRepository,
 )
@@ -21,29 +18,15 @@ class HousingCleanedDatasetService:
         metric_value: float,
     ) -> None:
 
-        existing = DatasetRepository.find_metric(
+        DatasetRepository.upsert_metric(
             db=db,
             dataset_code=cls.DATASET_CODE,
             region_code=region_code,
             metric_key=metric_key,
+            metric_value=metric_value,
+            aggregation_method="mode",
+            normalization_method=None,
             data_version=cls.DATA_VERSION,
-        )
-
-        if existing:
-            existing.metric_value = metric_value
-            return
-
-        DatasetRepository.save(
-            db=db,
-            dataset=CleanedDatasetValue(
-                dataset_code=cls.DATASET_CODE,
-                region_code=region_code,
-                metric_key=metric_key,
-                metric_value=metric_value,
-                aggregation_method="mode",
-                normalization_method=None,
-                data_version=cls.DATA_VERSION,
-            ),
         )
 
     @classmethod
