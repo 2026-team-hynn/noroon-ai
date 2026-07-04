@@ -6,46 +6,40 @@ from app.services.collectors.molit_client import (
 
 
 class HousingCollector:
+
     def __init__(self) -> None:
+
         self.client = MolitClient()
 
-    def collect_officetel(
+        self.collectors = {
+            "officetel": self.client.get_officetel_rent,
+            "rowhouse": self.client.get_rowhouse_rent,
+            "apartment": self.client.get_apartment_rent,
+        }
+
+    def collect(
         self,
+        housing_type: str,
         lawd_cd: str,
         deal_ymd: str,
     ) -> list[dict]:
-        return self._collect(
-            xml_text=self.client.get_officetel_rent(
-                lawd_cd=lawd_cd,
-                deal_ymd=deal_ymd,
-            ),
-            housing_type="officetel",
+
+        if housing_type not in self.collectors:
+
+            raise ValueError(
+                f"Unsupported housing type : {housing_type}"
+            )
+
+        xml_text = self.collectors[
+            housing_type
+        ](
+            lawd_cd=lawd_cd,
+            deal_ymd=deal_ymd,
         )
 
-    def collect_rowhouse(
-        self,
-        lawd_cd: str,
-        deal_ymd: str,
-    ) -> list[dict]:
         return self._collect(
-            xml_text=self.client.get_rowhouse_rent(
-                lawd_cd=lawd_cd,
-                deal_ymd=deal_ymd,
-            ),
-            housing_type="rowhouse",
-        )
-
-    def collect_apartment(
-        self,
-        lawd_cd: str,
-        deal_ymd: str,
-    ) -> list[dict]:
-        return self._collect(
-            xml_text=self.client.get_apartment_rent(
-                lawd_cd=lawd_cd,
-                deal_ymd=deal_ymd,
-            ),
-            housing_type="apartment",
+            xml_text=xml_text,
+            housing_type=housing_type,
         )
 
     def _collect(
@@ -53,11 +47,13 @@ class HousingCollector:
         xml_text: str,
         housing_type: str,
     ) -> list[dict]:
+
         root = ET.fromstring(xml_text)
 
         results = []
 
         for item in root.findall(".//item"):
+
             deposit = self._parse_money(
                 item.findtext(
                     "deposit",
@@ -72,17 +68,21 @@ class HousingCollector:
                 )
             )
 
-            contract_term = self._parse_contract_term(
-                item.findtext(
-                    "contractTerm",
-                    default="",
+            contract_term = (
+                self._parse_contract_term(
+                    item.findtext(
+                        "contractTerm",
+                        default="",
+                    )
                 )
             )
 
-            monthly_cost = self._calculate_monthly_cost(
-                deposit=deposit,
-                monthly_rent=monthly_rent,
-                contract_term=contract_term,
+            monthly_cost = (
+                self._calculate_monthly_cost(
+                    deposit,
+                    monthly_rent,
+                    contract_term,
+                )
             )
 
             results.append(
@@ -109,10 +109,11 @@ class HousingCollector:
 
         return results
 
+    @staticmethod
     def _parse_money(
-        self,
         value: str,
     ) -> int:
+
         if not value:
             return 0
 
@@ -123,30 +124,25 @@ class HousingCollector:
             ).strip()
         )
 
+    @staticmethod
     def _parse_contract_term(
-        self,
         value: str,
     ) -> int:
-        if not value:
-            return 24
-
-        value = value.strip()
-
-        if not value:
-            return 24
 
         return 24
 
+    @staticmethod
     def _calculate_monthly_cost(
-        self,
         deposit: int,
         monthly_rent: int,
         contract_term: int,
     ) -> float:
+
         if monthly_rent == 0:
+
             return deposit / contract_term
 
         return (
             deposit
-            + (monthly_rent * contract_term)
+            + monthly_rent * contract_term
         ) / contract_term

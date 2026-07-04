@@ -23,33 +23,40 @@ logger = get_logger(__name__)
 
 
 class HousingPipeline:
+
     SEOUL_SIGUNGU_CODES = [
-        "11110",  # 종로구
-        "11140",  # 중구
-        "11170",  # 용산구
-        "11200",  # 성동구
-        "11215",  # 광진구
-        "11230",  # 동대문구
-        "11260",  # 중랑구
-        "11290",  # 성북구
-        "11305",  # 강북구
-        "11320",  # 도봉구
-        "11350",  # 노원구
-        "11380",  # 은평구
-        "11410",  # 서대문구
-        "11440",  # 마포구
-        "11470",  # 양천구
-        "11500",  # 강서구
-        "11530",  # 구로구
-        "11545",  # 금천구
-        "11560",  # 영등포구
-        "11590",  # 동작구
-        "11620",  # 관악구
-        "11650",  # 서초구
-        "11680",  # 강남구
-        "11710",  # 송파구
-        "11740",  # 강동구
+        "11110",
+        "11140",
+        "11170",
+        "11200",
+        "11215",
+        "11230",
+        "11260",
+        "11290",
+        "11305",
+        "11320",
+        "11350",
+        "11380",
+        "11410",
+        "11440",
+        "11470",
+        "11500",
+        "11530",
+        "11545",
+        "11560",
+        "11590",
+        "11620",
+        "11650",
+        "11680",
+        "11710",
+        "11740",
     ]
+
+    HOUSING_TYPES = (
+        "officetel",
+        "rowhouse",
+        "apartment",
+    )
 
     @classmethod
     def run(
@@ -65,35 +72,30 @@ class HousingPipeline:
         logger.info(
             "Housing collection started (%s)",
             deal_ymd,
-)
+        )
 
         for lawd_cd in cls.SEOUL_SIGUNGU_CODES:
 
             logger.info(
-            "Collecting LAWD_CD=%s",
-            lawd_cd,
-    )
+                "Collecting LAWD_CD=%s",
+                lawd_cd,
+            )
 
-            housing_rows.extend(
-            collector.collect_officetel(
-            lawd_cd=lawd_cd,
-            deal_ymd=deal_ymd,
-        )
-    )
+            for housing_type in cls.HOUSING_TYPES:
 
-            housing_rows.extend(
-            collector.collect_rowhouse(
-            lawd_cd=lawd_cd,
-            deal_ymd=deal_ymd,
-        )
-    )
+                logger.info(
+                    "Collecting %s (%s)",
+                    housing_type,
+                    lawd_cd,
+                )
 
-            housing_rows.extend(
-            collector.collect_apartment(
-            lawd_cd=lawd_cd,
-            deal_ymd=deal_ymd,
-        )
-    )
+                housing_rows.extend(
+                    collector.collect(
+                        housing_type=housing_type,
+                        lawd_cd=lawd_cd,
+                        deal_ymd=deal_ymd,
+                    )
+                )
 
         mapped_count = 0
         failed_count = 0
@@ -130,35 +132,27 @@ class HousingPipeline:
 
         for region_code, rows in region_rows.items():
 
-            officetel_mode = (
-                HousingAggregator.get_mode_monthly_cost(
-                    rows,
-                    "officetel",
-                )
+            officetel_mode = HousingAggregator.get_mode_monthly_cost(
+                rows,
+                "officetel",
             )
 
-            rowhouse_mode = (
-                HousingAggregator.get_mode_monthly_cost(
-                    rows,
-                    "rowhouse",
-                )
+            rowhouse_mode = HousingAggregator.get_mode_monthly_cost(
+                rows,
+                "rowhouse",
             )
 
-            apartment_mode = (
-                HousingAggregator.get_mode_monthly_cost(
-                    rows,
-                    "apartment",
-                )
+            apartment_mode = HousingAggregator.get_mode_monthly_cost(
+                rows,
+                "apartment",
             )
 
-            housing_cost = (
-                HousingAggregator.get_average_cost(
-                    [
-                        officetel_mode,
-                        rowhouse_mode,
-                        apartment_mode,
-                    ]
-                )
+            housing_cost = HousingAggregator.get_average_cost(
+                [
+                    officetel_mode,
+                    rowhouse_mode,
+                    apartment_mode,
+                ]
             )
 
             HousingCleanedDatasetService.save_region_metrics(
