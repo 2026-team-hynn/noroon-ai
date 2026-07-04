@@ -6,7 +6,8 @@ from app.repositories.dataset_repository import (
 
 
 class HousingCleanedDatasetService:
-    DATASET_CODE = "housing_cost"
+
+    DATASET_CODE = "housing"
     DATA_VERSION = "2025"
 
     @classmethod
@@ -40,30 +41,18 @@ class HousingCleanedDatasetService:
         housing_cost: float,
     ) -> None:
 
-        cls.save_metric(
-            db=db,
-            region_code=region_code,
-            metric_key="officetel_mode",
-            metric_value=officetel_mode,
-        )
+        metrics = {
+            "officetel_mode": officetel_mode,
+            "rowhouse_mode": rowhouse_mode,
+            "apartment_mode": apartment_mode,
+            "housing_cost": housing_cost,
+        }
 
-        cls.save_metric(
-            db=db,
-            region_code=region_code,
-            metric_key="rowhouse_mode",
-            metric_value=rowhouse_mode,
-        )
+        for metric_key, metric_value in metrics.items():
 
-        cls.save_metric(
-            db=db,
-            region_code=region_code,
-            metric_key="apartment_mode",
-            metric_value=apartment_mode,
-        )
-
-        cls.save_metric(
-            db=db,
-            region_code=region_code,
-            metric_key="housing_cost",
-            metric_value=housing_cost,
-        )
+            cls.save_metric(
+                db=db,
+                region_code=region_code,
+                metric_key=metric_key,
+                metric_value=metric_value,
+            )
