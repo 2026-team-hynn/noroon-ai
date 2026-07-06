@@ -13,10 +13,6 @@ from app.services.commercial_category_mapper import (
 )
 from app.utils.logger import get_logger
 
-from app.utils.region_mapper import (
-    RegionMapper,
-)
-
 from app.services.commercial_report import (
     CommercialReport,
 )
@@ -45,7 +41,6 @@ class CommercialPipeline:
         education_count = 0
 
         saved_region_count = 0
-        failed_region_count = 0
 
         grouped = defaultdict(
             lambda: defaultdict(int)
@@ -70,18 +65,7 @@ class CommercialPipeline:
             if metric_key is None:
                 continue
 
-            region_code = (
-                RegionMapper.find_region_code_by_legal_dong_code(
-                    db=db,
-                    legal_dong_code=row["ldong_cd"],
-                )
-            )
-
-            if region_code is None:
-
-                failed_region_count += 1
-
-                continue
+            region_code = row["ldong_cd"]
 
             grouped[
                 region_code
@@ -119,7 +103,6 @@ class CommercialPipeline:
             medical_count=medical_count,
             education_count=education_count,
             saved_region_count=saved_region_count,
-            failed_region_count=failed_region_count,
         )
         
         logger.info(

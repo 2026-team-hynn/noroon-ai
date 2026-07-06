@@ -7,7 +7,6 @@ class CommercialReport:
         medical_count: int,
         education_count: int,
         saved_region_count: int,
-        failed_region_count: int,
     ) -> None:
 
         print()
@@ -36,11 +35,6 @@ class CommercialReport:
         print(
             f"saved_region_count="
             f"{saved_region_count}"
-        )
-
-        print(
-            f"failed_region_count="
-            f"{failed_region_count}"
         )
 
         print("=============================")
