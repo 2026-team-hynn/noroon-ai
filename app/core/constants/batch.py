@@ -1,0 +1,9 @@
+class BatchConfig:
+
+    DATA_VERSION = "2025"
+
+    HOUSING_DEAL_YMD = "202507"
+
+    COMMERCIAL_STANDARD_YM = "202503"
+
+    NOISE_STANDARD_YEAR = "2025"

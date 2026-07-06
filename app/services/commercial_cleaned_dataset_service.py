@@ -7,9 +7,6 @@ from app.core.constants.dataset import (
     DatasetCode,
 )
 
-from app.core.constants.metric import (
-    MetricKey,
-)
 from app.core.constants.aggregation import (
     AggregationMethod,
 )
@@ -17,11 +14,14 @@ from app.core.constants.aggregation import (
 from app.core.constants.normalization import (
     NormalizationMethod,
 )
+from app.core.constants.batch import (
+    BatchConfig,
+)
 
 class CommercialCleanedDatasetService:
 
     DATASET_CODE = DatasetCode.COMMERCIAL
-    DATA_VERSION = "2025"
+    DATA_VERSION = BatchConfig.DATA_VERSION
 
     @classmethod
     def save_metric(
