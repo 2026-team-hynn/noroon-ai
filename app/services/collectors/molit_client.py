@@ -16,7 +16,7 @@ class MolitClient(BaseApiClient):
         lawd_cd: str,
         deal_ymd: str,
         page_no: int = 1,
-        num_of_rows: int = 100,
+        num_of_rows: int = settings.PAGE_SIZE,
 ) -> str:
 
         endpoint = (
@@ -40,7 +40,7 @@ class MolitClient(BaseApiClient):
         lawd_cd: str,
         deal_ymd: str,
         page_no: int = 1,
-        num_of_rows: int = 100,
+        num_of_rows: int = settings.PAGE_SIZE,
     ) -> str:
         return self._request(
             service_name="RTMSDataSvcOffiRent",
@@ -57,7 +57,7 @@ class MolitClient(BaseApiClient):
         lawd_cd: str,
         deal_ymd: str,
         page_no: int = 1,
-        num_of_rows: int = 100,
+        num_of_rows: int = settings.PAGE_SIZE,
     ) -> str:
         return self._request(
             service_name="RTMSDataSvcRHRent",
@@ -74,7 +74,7 @@ class MolitClient(BaseApiClient):
         lawd_cd: str,
         deal_ymd: str,
         page_no: int = 1,
-        num_of_rows: int = 100,
+        num_of_rows: int = settings.PAGE_SIZE,
     ) -> str:
         return self._request(
             service_name="RTMSDataSvcAptRent",

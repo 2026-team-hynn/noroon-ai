@@ -11,6 +11,7 @@ from app.services.collectors.commercial_client import (
 from app.core.constants.region import (
     RegionConstant,
 )
+from app.core.config import settings
 
 class CommercialCollector:
 
@@ -51,7 +52,7 @@ class CommercialCollector:
             num_of_rows = int(
                 root.findtext(
                     ".//numOfRows",
-                    default="1000",
+                    default=str(settings.PAGE_SIZE),
                 )
             )
 

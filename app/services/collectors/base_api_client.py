@@ -4,11 +4,11 @@ from typing import Any
 import requests
 
 from app.utils.logger import get_logger
-
+from app.core.config import settings
 
 class BaseApiClient:
-    DEFAULT_TIMEOUT = 30
-    DEFAULT_RETRY_COUNT = 3
+    DEFAULT_TIMEOUT = settings.REQUEST_TIMEOUT
+    DEFAULT_RETRY_COUNT = settings.RETRY_COUNT
 
     def __init__(self, base_url: str):
         self.base_url = base_url

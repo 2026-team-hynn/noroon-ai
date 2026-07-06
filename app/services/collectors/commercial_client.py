@@ -1,11 +1,8 @@
-import requests
-
 import time
 
 import requests
 
 from app.core.config import settings
-
 
 class CommercialClient:
 
@@ -18,7 +15,7 @@ class CommercialClient:
         self,
         signgu_cd: str,
         page_no: int = 1,
-        num_of_rows: int = 1000,
+        num_of_rows: int = settings.PAGE_SIZE,
     ) -> str:
 
         for attempt in range(3):
@@ -35,7 +32,7 @@ class CommercialClient:
                         "numOfRows": num_of_rows,
                         "type": "xml",
                     },
-                    timeout=30,
+                    timeout=settings.REQUEST_TIMEOUT,
                 )
 
                 response.raise_for_status()

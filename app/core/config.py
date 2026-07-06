@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from app.core.config import settings
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Noroon AI Server"
@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     HOUSING_DEAL_YMD: str = "202507"
     COMMERCIAL_STANDARD_YM: str = "202503"
     REQUEST_TIMEOUT: int = 30
+    RETRY_COUNT: int = 3
     PAGE_SIZE: int = 1000
 
     model_config = SettingsConfigDict(
