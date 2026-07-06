@@ -17,6 +17,10 @@ from app.utils.region_mapper import (
     RegionMapper,
 )
 
+from app.services.commercial_report import (
+    CommercialReport,
+)
+
 logger = get_logger(__name__)
 
 
@@ -34,6 +38,14 @@ class CommercialPipeline:
         collector = CommercialCollector()
 
         rows = collector.collect()
+
+        restaurant_count = 0
+        convenience_count = 0
+        medical_count = 0
+        education_count = 0
+
+        saved_region_count = 0
+        failed_region_count = 0
 
         grouped = defaultdict(
             lambda: defaultdict(int)
@@ -66,6 +78,9 @@ class CommercialPipeline:
             )
 
             if region_code is None:
+
+                failed_region_count += 1
+
                 continue
 
             grouped[
@@ -73,9 +88,20 @@ class CommercialPipeline:
             ][
                 metric_key
             ] += 1
+            if metric_key == "restaurant_count":
+                restaurant_count += 1
+
+            elif metric_key == "convenience_facility_count":
+                convenience_count += 1
+
+            elif metric_key == "medical_facility_count":
+                medical_count += 1
+
+            elif metric_key == "education_leisure_facility_count":
+                education_count += 1
 
         for (
-            egion_code,
+            region_code,
             metrics,
         ) in grouped.items():
 
@@ -84,9 +110,18 @@ class CommercialPipeline:
                 region_code=region_code,
                 metrics=metrics,
             )
+            saved_region_count += 1
 
         db.commit()
-
+        CommercialReport.print_summary(
+            restaurant_count=restaurant_count,
+            convenience_count=convenience_count,
+            medical_count=medical_count,
+            education_count=education_count,
+            saved_region_count=saved_region_count,
+            failed_region_count=failed_region_count,
+        )
+        
         logger.info(
             "Commercial pipeline finished."
         )
