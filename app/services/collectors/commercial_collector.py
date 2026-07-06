@@ -1,6 +1,10 @@
 import math
 import xml.etree.ElementTree as ET
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 from app.services.collectors.commercial_client import (
     CommercialClient,
 )
@@ -49,8 +53,10 @@ class CommercialCollector:
 
         for signgu_cd in self.SEOUL_SIGUNGU_CODES:
 
-            print(f"\n=== {signgu_cd} ===")
-
+            logger.info(
+                "Collecting signgu=%s",
+                signgu_cd,
+            )
             first_xml = self.client.get_store_list(
                 signgu_cd=signgu_cd,
                 page_no=1,
@@ -82,8 +88,10 @@ class CommercialCollector:
                     max_pages,
                 )
 
-            print(
-                f"{signgu_cd}: total_count={total_count}"
+            logger.info(
+                "%s total_count=%s",
+                signgu_cd,
+                total_count,
             )
 
             rows.extend(
@@ -114,7 +122,7 @@ class CommercialCollector:
 
                 except Exception as e:
 
-                    print(
+                    logger.warning(
                         f"[SKIP] "
                         f"{signgu_cd} "
                         f"page={page_no}"
@@ -124,10 +132,12 @@ class CommercialCollector:
 
                     continue
 
-            print(
-                f"{signgu_cd}: "
-                f"[{page_no}/{total_pages}] "
-                f"rows={len(rows)}"
+            logger.info(
+                "%s [%s/%s] rows=%s",
+                signgu_cd,
+                page_no,
+                total_pages,
+                len(rows),
             )
 
         return rows

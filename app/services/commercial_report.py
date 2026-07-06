@@ -1,3 +1,6 @@
+from app.utils.logger import get_logger
+logger = get_logger(__name__)
+
 class CommercialReport:
 
     @staticmethod
@@ -9,32 +12,32 @@ class CommercialReport:
         saved_region_count: int,
     ) -> None:
 
-        print()
+        logger.info()
 
-        print("===== Commercial Report =====")
+        logger.info("===== Commercial Report =====")
 
-        print(
+        logger.info(
             f"restaurant_count={restaurant_count}"
         )
 
-        print(
+        logger.info(
             f"convenience_facility_count="
             f"{convenience_count}"
         )
 
-        print(
+        logger.info(
             f"medical_facility_count="
             f"{medical_count}"
         )
 
-        print(
+        logger.info(
             f"education_leisure_facility_count="
             f"{education_count}"
         )
 
-        print(
+        logger.info(
             f"saved_region_count="
             f"{saved_region_count}"
         )
 
-        print("=============================")
+        logger.info("=============================")
