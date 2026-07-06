@@ -11,12 +11,19 @@ from app.utils.region_mapper import (
 from app.utils.logger import (
     get_logger,
 )
+from app.core.constants.dataset import (
+    DatasetCode,
+)
+
+from app.core.constants.metric import (
+    MetricKey,
+)
 
 logger = get_logger(__name__)
 
 class NoiseService:
 
-    DATASET_CODE = "noise"
+    DATASET_CODE = DatasetCode.NOISE
     DATA_VERSION = "2025"
 
     @classmethod
@@ -82,7 +89,7 @@ class NoiseService:
                 db=db,
                 dataset_code=cls.DATASET_CODE,
                 region_code=region.region_code,
-                metric_key="noise_complaint_count",
+                metric_key=MetricKey.NOISE_COMPLAINT_COUNT,
                 metric_value=float(
                     complaint_count
                 ),

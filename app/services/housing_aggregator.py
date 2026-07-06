@@ -1,12 +1,14 @@
 from collections import Counter
-
+from app.core.constants.housing import (
+    HousingType,
+)
 
 class HousingAggregator:
 
     METRIC_TYPES = (
-        "officetel",
-        "rowhouse",
-        "apartment",
+        HousingType.OFFICETEL,
+        HousingType.ROWHOUSE,
+        HousingType.APARTMENT,
     )
 
     @classmethod

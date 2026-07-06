@@ -1,0 +1,22 @@
+class MetricKey:
+
+    # Housing
+    OFFICETEL_MODE = "officetel_mode"
+    ROWHOUSE_MODE = "rowhouse_mode"
+    APARTMENT_MODE = "apartment_mode"
+    HOUSING_COST = "housing_cost"
+
+    # Noise
+    NOISE_COMPLAINT_COUNT = "noise_complaint_count"
+
+    # Commercial
+    RESTAURANT_COUNT = "restaurant_count"
+    CONVENIENCE_FACILITY_COUNT = (
+        "convenience_facility_count"
+    )
+    MEDICAL_FACILITY_COUNT = (
+        "medical_facility_count"
+    )
+    EDUCATION_LEISURE_FACILITY_COUNT = (
+        "education_leisure_facility_count"
+    )

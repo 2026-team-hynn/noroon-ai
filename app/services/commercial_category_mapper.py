@@ -1,3 +1,11 @@
+from app.core.constants.dataset import (
+    DatasetCode,
+)
+
+from app.core.constants.metric import (
+    MetricKey,
+)
+
 class CommercialCategoryMapper:
 
     @classmethod
@@ -9,7 +17,7 @@ class CommercialCategoryMapper:
     ) -> str | None:
 
         if inds_lcls_cd.startswith("I2"):
-            return "restaurant_count"
+            return MetricKey.RESTAURANT_COUNT
 
         if (
             inds_mcls_cd.startswith("G204")

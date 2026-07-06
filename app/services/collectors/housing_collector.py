@@ -6,6 +6,9 @@ from app.services.collectors.molit_client import (
 from app.utils.logger import (
     get_logger,
 )
+from app.core.constants.housing import (
+    HousingType,
+)
 
 logger = get_logger(__name__)
 
@@ -17,9 +20,9 @@ class HousingCollector:
         self.client = MolitClient()
 
         self.collectors = {
-            "officetel": self.client.get_officetel_rent,
-            "rowhouse": self.client.get_rowhouse_rent,
-            "apartment": self.client.get_apartment_rent,
+            HousingType.OFFICETEL: self.client.get_officetel_rent,
+            HousingType.ROWHOUSE: self.client.get_rowhouse_rent,
+            HousingType.APARTMENT: self.client.get_apartment_rent,
         }
 
     def collect(

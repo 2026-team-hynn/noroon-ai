@@ -4,10 +4,17 @@ from app.repositories.dataset_repository import (
     DatasetRepository,
 )
 
+from app.core.constants.dataset import (
+    DatasetCode,
+)
+
+from app.core.constants.metric import (
+    MetricKey,
+)
 
 class HousingCleanedDatasetService:
 
-    DATASET_CODE = "housing"
+    DATASET_CODE = DatasetCode.HOUSING
     DATA_VERSION = "2025"
 
     @classmethod
@@ -42,10 +49,10 @@ class HousingCleanedDatasetService:
     ) -> None:
 
         metrics = {
-            "officetel_mode": officetel_mode,
-            "rowhouse_mode": rowhouse_mode,
-            "apartment_mode": apartment_mode,
-            "housing_cost": housing_cost,
+            MetricKey.OFFICETEL_MODE: officetel_mode,
+            MetricKey.ROWHOUSE_MODE: rowhouse_mode,
+            MetricKey.APARTMENT_MODE: apartment_mode,
+            MetricKey.HOUSING_COST: housing_cost,
         }
 
         for metric_key, metric_value in metrics.items():

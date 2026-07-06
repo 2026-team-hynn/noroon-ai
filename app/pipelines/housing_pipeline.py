@@ -18,6 +18,12 @@ from app.utils.logger import get_logger
 from app.utils.region_mapper import (
     RegionMapper,
 )
+from app.core.constants.metric import (
+    MetricKey,
+)
+from app.core.constants.housing import (
+    HousingType,
+)
 
 logger = get_logger(__name__)
 
@@ -53,9 +59,9 @@ class HousingPipeline:
     ]
 
     HOUSING_TYPES = (
-        "officetel",
-        "rowhouse",
-        "apartment",
+        HousingType.OFFICETEL,
+        HousingType.ROWHOUSE,
+        HousingType.APARTMENT,
     )
 
     @classmethod
@@ -158,16 +164,16 @@ class HousingPipeline:
                 db=db,
                 region_code=region_code,
                 officetel_mode=metrics[
-                    "officetel_mode"
+                    MetricKey.OFFICETEL_MODE
                 ],
                 rowhouse_mode=metrics[
-                    "rowhouse_mode"
+                    MetricKey.ROWHOUSE_MODE
                 ],
                 apartment_mode=metrics[
-                    "apartment_mode"
+                    MetricKey.APARTMENT_MODE
                 ],
                 housing_cost=metrics[
-                    "housing_cost"
+                    MetricKey.HOUSING_COST
                 ],
             )
 

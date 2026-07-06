@@ -3,11 +3,17 @@ from sqlalchemy.orm import Session
 from app.repositories.dataset_repository import (
     DatasetRepository,
 )
+from app.core.constants.dataset import (
+    DatasetCode,
+)
 
+from app.core.constants.metric import (
+    MetricKey,
+)
 
 class CommercialCleanedDatasetService:
 
-    DATASET_CODE = "commercial"
+    DATASET_CODE = DatasetCode.COMMERCIAL
     DATA_VERSION = "2025"
 
     @classmethod
