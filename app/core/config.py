@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
+from app.core.config import settings
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Noroon AI Server"
@@ -17,6 +17,13 @@ class Settings(BaseSettings):
 
     SEMAS_API_KEY: str = ""
     MOIS_API_KEY: str = ""
+        # Batch
+
+    DATA_VERSION: str = "2025"
+    HOUSING_DEAL_YMD: str = "202507"
+    COMMERCIAL_STANDARD_YM: str = "202503"
+    REQUEST_TIMEOUT: int = 30
+    PAGE_SIZE: int = 1000
 
     model_config = SettingsConfigDict(
         env_file=".env",

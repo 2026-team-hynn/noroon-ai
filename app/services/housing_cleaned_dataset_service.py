@@ -15,15 +15,13 @@ from app.core.constants.aggregation import (
 from app.core.constants.normalization import (
     NormalizationMethod,
 )
-
+from app.core.config import (
+    settings,
+)
 class HousingCleanedDatasetService:
 
     DATASET_CODE = DatasetCode.HOUSING
-    from app.core.constants.batch import (
-        BatchConfig,
-    )
-
-    DATA_VERSION = BatchConfig.DATA_VERSION
+    DATA_VERSION = settings.DATA_VERSION
 
     @classmethod
     def save_metric(

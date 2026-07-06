@@ -25,8 +25,8 @@ from app.core.constants.aggregation import (
 from app.core.constants.normalization import (
     NormalizationMethod,
 )
-from app.core.constants.batch import (
-    BatchConfig,
+from app.core.config import (
+    settings,
 )
 
 logger = get_logger(__name__)
@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 class NoiseService:
 
     DATASET_CODE = DatasetCode.NOISE
-    DATA_VERSION = BatchConfig.DATA_VERSION
+    DATA_VERSION = settings.DATA_VERSION
 
     @classmethod
     def group_by_district(

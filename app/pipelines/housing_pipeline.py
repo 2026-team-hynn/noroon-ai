@@ -21,8 +21,8 @@ from app.utils.region_mapper import (
 from app.core.constants.housing import (
     HousingType,
 )
-from app.core.constants.batch import (
-    BatchConfig,
+from app.core.config import (
+    settings,
 )
 logger = get_logger(__name__)
 
@@ -67,7 +67,7 @@ class HousingPipeline:
     def run(
         cls,
         db: Session,
-        deal_ymd: str = BatchConfig.HOUSING_DEAL_YMD,
+        deal_ymd: str = settings.HOUSING_DEAL_YMD,
     ) -> None:
 
         collector = HousingCollector()

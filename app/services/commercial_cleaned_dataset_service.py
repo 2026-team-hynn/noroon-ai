@@ -14,14 +14,14 @@ from app.core.constants.aggregation import (
 from app.core.constants.normalization import (
     NormalizationMethod,
 )
-from app.core.constants.batch import (
-    BatchConfig,
+from app.core.config import (
+    settings,
 )
 
 class CommercialCleanedDatasetService:
 
     DATASET_CODE = DatasetCode.COMMERCIAL
-    DATA_VERSION = BatchConfig.DATA_VERSION
+    DATA_VERSION = settings.DATA_VERSION
 
     @classmethod
     def save_metric(
