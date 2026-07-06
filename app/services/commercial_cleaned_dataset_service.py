@@ -10,6 +10,13 @@ from app.core.constants.dataset import (
 from app.core.constants.metric import (
     MetricKey,
 )
+from app.core.constants.aggregation import (
+    AggregationMethod,
+)
+
+from app.core.constants.normalization import (
+    NormalizationMethod,
+)
 
 class CommercialCleanedDatasetService:
 
@@ -31,8 +38,8 @@ class CommercialCleanedDatasetService:
             region_code=region_code,
             metric_key=metric_key,
             metric_value=metric_value,
-            aggregation_method="count",
-            normalization_method=None,
+            aggregation_method=AggregationMethod.COUNT,
+            normalization_method=NormalizationMethod.NONE,
             data_version=cls.DATA_VERSION,
         )
 

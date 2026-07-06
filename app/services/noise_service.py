@@ -18,6 +18,13 @@ from app.core.constants.dataset import (
 from app.core.constants.metric import (
     MetricKey,
 )
+from app.core.constants.aggregation import (
+    AggregationMethod,
+)
+
+from app.core.constants.normalization import (
+    NormalizationMethod,
+)
 
 logger = get_logger(__name__)
 
@@ -93,8 +100,8 @@ class NoiseService:
                 metric_value=float(
                     complaint_count
                 ),
-                aggregation_method="district_copy",
-                normalization_method=None,
+                aggregation_method=AggregationMethod.DISTRICT_COPY,
+                normalization_method=NormalizationMethod.NONE,
                 data_version=cls.DATA_VERSION,
             )
         saved_count += 1

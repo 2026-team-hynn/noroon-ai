@@ -11,6 +11,13 @@ from app.core.constants.dataset import (
 from app.core.constants.metric import (
     MetricKey,
 )
+from app.core.constants.aggregation import (
+    AggregationMethod,
+)
+
+from app.core.constants.normalization import (
+    NormalizationMethod,
+)
 
 class HousingCleanedDatasetService:
 
@@ -32,8 +39,8 @@ class HousingCleanedDatasetService:
             region_code=region_code,
             metric_key=metric_key,
             metric_value=metric_value,
-            aggregation_method="mode",
-            normalization_method=None,
+            aggregation_method=AggregationMethod.MODE,
+            normalization_method=NormalizationMethod.NONE,
             data_version=cls.DATA_VERSION,
         )
 
