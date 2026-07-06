@@ -50,6 +50,9 @@ class CommercialCollector:
     ) -> list[dict]:
     
         rows = []
+        logger.info(
+            "===== Commercial Collection Started ====="
+        )
 
         for signgu_cd in self.SEOUL_SIGUNGU_CODES:
 
@@ -93,11 +96,24 @@ class CommercialCollector:
                 signgu_cd,
                 total_count,
             )
+            logger.info(
+                "%s total_pages=%s",
+                signgu_cd,
+                total_pages,
+            )
 
             rows.extend(
                 self._parse_items(root)
                 )
-
+            
+            logger.info(
+                "%s [%s/%s] rows=%s",
+                signgu_cd,
+                page_no,
+                total_pages,
+                len(rows),
+                )
+            
             for page_no in range(
                 2,
                 total_pages + 1,
@@ -139,6 +155,14 @@ class CommercialCollector:
                 total_pages,
                 len(rows),
             )
+        logger.info(
+            "Commercial collected total_rows=%s",
+            len(rows),
+        )
+
+        logger.info(
+            "===== Commercial Collection Finished ====="
+        )
 
         return rows
         

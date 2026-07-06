@@ -3,6 +3,11 @@ import xml.etree.ElementTree as ET
 from app.services.collectors.molit_client import (
     MolitClient,
 )
+from app.utils.logger import (
+    get_logger,
+)
+
+logger = get_logger(__name__)
 
 
 class HousingCollector:
@@ -107,6 +112,12 @@ class HousingCollector:
                 }
             )
 
+        logger.info(
+            "%s parsed=%s",
+            housing_type,
+            len(results),
+        )
+            
         return results
 
     @staticmethod

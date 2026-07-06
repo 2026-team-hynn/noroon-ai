@@ -70,6 +70,15 @@ class HousingPipeline:
         housing_rows = []
 
         logger.info(
+            "===== Housing Pipeline Started ====="
+        )
+
+        logger.info(
+            "deal_ymd=%s",
+            deal_ymd,
+        )
+
+        logger.info(
             "Housing collection started (%s)",
             deal_ymd,
         )
@@ -116,7 +125,14 @@ class HousingPipeline:
             filtered_rows.append(row)
 
             mapped_count += 1
-
+        
+        logger.info(
+            "Region mapping completed "
+            "(mapped=%s failed=%s)",
+            mapped_count,
+            failed_count,
+        )
+            
         region_rows = defaultdict(list)
 
         for row in filtered_rows:
@@ -158,6 +174,11 @@ class HousingPipeline:
             region_count += 1
 
         db.commit()
+        logger.info(
+            "Housing metrics saved "
+            "(regions=%s)",
+            region_count,
+        )
 
         HousingReport.print_summary(
             officetel_mode=0,
@@ -171,4 +192,8 @@ class HousingPipeline:
         logger.info(
             "Saved region count=%s",
             region_count,
+        )
+
+        logger.info(
+            "===== Housing Pipeline Finished ====="
         )

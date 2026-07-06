@@ -34,7 +34,14 @@ class CommercialPipeline:
         collector = CommercialCollector()
 
         rows = collector.collect()
+        logger.info(
+            "===== Commercial Pipeline Started ====="
+        )
 
+        logger.info(
+            "Collected rows=%s",
+            len(rows),
+        )
         restaurant_count = 0
         convenience_count = 0
         medical_count = 0
@@ -84,6 +91,12 @@ class CommercialPipeline:
             elif metric_key == "education_leisure_facility_count":
                 education_count += 1
 
+        logger.info(
+            "Category mapping completed "
+            "(regions=%s)",
+            len(grouped),
+        )
+
         for (
             region_code,
             metrics,
@@ -97,6 +110,11 @@ class CommercialPipeline:
             saved_region_count += 1
 
         db.commit()
+        logger.info(
+            "Commercial metrics saved "
+            "(regions=%s)",
+            saved_region_count,
+        )
         CommercialReport.print_summary(
             restaurant_count=restaurant_count,
             convenience_count=convenience_count,
@@ -106,5 +124,5 @@ class CommercialPipeline:
         )
         
         logger.info(
-            "Commercial pipeline finished."
+            "===== Commercial Pipeline Finished ====="
         )

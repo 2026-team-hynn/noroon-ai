@@ -4,6 +4,11 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.utils.logger import (
+    get_logger,
+)
+
+logger = get_logger(__name__)
 from app.services.noise_service import NoiseService
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -18,6 +23,9 @@ CSV_PATH = (
 
 
 def main() -> None:
+    logger.info(
+        "===== Noise Pipeline Started ====="
+    )
 
     db: Session = SessionLocal()
 
@@ -26,6 +34,10 @@ def main() -> None:
         df = pd.read_csv(
             CSV_PATH,
             header=[0, 1],
+        )
+        logger.info(
+            "Noise data loaded rows=%s",
+            len(df),
         )
 
         district_column = None
@@ -85,13 +97,26 @@ def main() -> None:
                 district_name=district_name,
                 complaint_count=complaint_count,
             )
+            logger.info(
+                "%s saved",
+                district_name,
+            )
+
 
         db.commit()
-
-        print(f"saved={len(grouped)} districts")
+        logger.info(
+            "Noise metrics saved"
+        )
+        
+        logger.info(
+            "Saved districts=%s",
+            len(grouped),
+        )
 
     finally:
-
+        logger.info(
+            "===== Noise Pipeline Finished ====="
+        )
         db.close()
 
 
