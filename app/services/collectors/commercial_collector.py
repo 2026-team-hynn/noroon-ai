@@ -95,19 +95,39 @@ class CommercialCollector:
                 total_pages + 1,
             ):
 
-                xml = self.client.get_store_list(
-                    signgu_cd=signgu_cd,
-                    page_no=page_no,
-                )
+                try:
 
-                root = ET.fromstring(xml)
+                    xml = self.client.get_store_list(
+                        signgu_cd=signgu_cd,
+                        page_no=page_no,
+                    )
 
-                rows.extend(
-                    self._parse_items(root)
-                )
+                    root = ET.fromstring(xml)
+
+                    parsed_rows = self._parse_items(
+                        root,
+                    )
+
+                    rows.extend(
+                        parsed_rows,
+                    )
+
+                except Exception as e:
+
+                    print(
+                        f"[SKIP] "
+                        f"{signgu_cd} "
+                        f"page={page_no}"
+                    )
+
+                    print(e)
+
+                    continue
 
             print(
-                f"{signgu_cd}: collected={len(rows)}"
+                f"{signgu_cd}: "
+                f"[{page_no}/{total_pages}] "
+                f"rows={len(rows)}"
             )
 
         return rows

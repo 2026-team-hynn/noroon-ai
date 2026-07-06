@@ -1,5 +1,9 @@
 import requests
 
+import time
+
+import requests
+
 from app.core.config import settings
 
 
@@ -17,19 +21,38 @@ class CommercialClient:
         num_of_rows: int = 1000,
     ) -> str:
 
-        response = requests.get(
-            self.BASE_URL,
-            params={
-                "serviceKey": settings.SEMAS_API_KEY,
-                "divId": "signguCd",
-                "key": signgu_cd,
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
-                "type": "xml",
-            },
-            timeout=30,
+        for attempt in range(3):
+
+            try:
+
+                response = requests.get(
+                    self.BASE_URL,
+                    params={
+                        "serviceKey": settings.SEMAS_API_KEY,
+                        "divId": "signguCd",
+                        "key": signgu_cd,
+                        "pageNo": page_no,
+                        "numOfRows": num_of_rows,
+                        "type": "xml",
+                    },
+                    timeout=30,
+                )
+
+                response.raise_for_status()
+
+                return response.text
+
+            except requests.RequestException:
+
+                print(
+                    f"[Retry {attempt + 1}/3] "
+                    f"{signgu_cd} "
+                    f"page={page_no}"
+                )
+
+                time.sleep(2)
+
+        raise RuntimeError(
+            f"Commercial API failed "
+            f"({signgu_cd}, page={page_no})"
         )
-
-        response.raise_for_status()
-
-        return response.text
