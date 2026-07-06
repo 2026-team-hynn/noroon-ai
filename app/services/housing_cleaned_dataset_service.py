@@ -42,18 +42,8 @@ class HousingCleanedDatasetService:
         cls,
         db: Session,
         region_code: str,
-        officetel_mode: float,
-        rowhouse_mode: float,
-        apartment_mode: float,
-        housing_cost: float,
+        metrics: dict[str, float],
     ) -> None:
-
-        metrics = {
-            MetricKey.OFFICETEL_MODE: officetel_mode,
-            MetricKey.ROWHOUSE_MODE: rowhouse_mode,
-            MetricKey.APARTMENT_MODE: apartment_mode,
-            MetricKey.HOUSING_COST: housing_cost,
-        }
 
         for metric_key, metric_value in metrics.items():
 

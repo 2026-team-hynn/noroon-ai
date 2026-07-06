@@ -163,18 +163,7 @@ class HousingPipeline:
             HousingCleanedDatasetService.save_region_metrics(
                 db=db,
                 region_code=region_code,
-                officetel_mode=metrics[
-                    MetricKey.OFFICETEL_MODE
-                ],
-                rowhouse_mode=metrics[
-                    MetricKey.ROWHOUSE_MODE
-                ],
-                apartment_mode=metrics[
-                    MetricKey.APARTMENT_MODE
-                ],
-                housing_cost=metrics[
-                    MetricKey.HOUSING_COST
-                ],
+                metrics=metrics,
             )
 
             region_count += 1
