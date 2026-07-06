@@ -24,38 +24,14 @@ from app.core.constants.housing import (
 from app.core.config import (
     settings,
 )
+from app.core.constants.region import (
+    RegionConstant,
+)
+
 logger = get_logger(__name__)
 
 
 class HousingPipeline:
-
-    SEOUL_SIGUNGU_CODES = [
-        "11110",
-        "11140",
-        "11170",
-        "11200",
-        "11215",
-        "11230",
-        "11260",
-        "11290",
-        "11305",
-        "11320",
-        "11350",
-        "11380",
-        "11410",
-        "11440",
-        "11470",
-        "11500",
-        "11530",
-        "11545",
-        "11560",
-        "11590",
-        "11620",
-        "11650",
-        "11680",
-        "11710",
-        "11740",
-    ]
 
     HOUSING_TYPES = (
         HousingType.OFFICETEL,
@@ -88,14 +64,14 @@ class HousingPipeline:
             deal_ymd,
         )
 
-        for lawd_cd in cls.SEOUL_SIGUNGU_CODES:
+        for lawd_cd in RegionConstant.SEOUL_SIGUNGU_CODES:
 
             logger.info(
                 "Collecting LAWD_CD=%s",
                 lawd_cd,
             )
 
-            for housing_type in cls.HOUSING_TYPES:
+        for housing_type in cls.HOUSING_TYPES:
 
                 housing_rows.extend(
                     collector.collect(
