@@ -2,8 +2,8 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
-from app.repositories.dataset_repository import (
-    DatasetRepository,
+from app.services.commercial_cleaned_dataset_service import (
+    CommercialCleanedDatasetService,
 )
 from app.services.collectors.commercial_collector import (
     CommercialCollector,
@@ -75,25 +75,15 @@ class CommercialPipeline:
             ] += 1
 
         for (
-            region_code,
+            egion_code,
             metrics,
         ) in grouped.items():
 
-            for (
-                metric_key,
-                metric_value,
-            ) in metrics.items():
-
-                DatasetRepository.upsert_metric(
-                    db=db,
-                    dataset_code=cls.DATASET_CODE,
-                    region_code=region_code,
-                    metric_key=metric_key,
-                    metric_value=metric_value,
-                    aggregation_method="count",
-                    normalization_method=None,
-                    data_version=cls.DATA_VERSION,
-                )
+            CommercialCleanedDatasetService.save_region_metrics(
+                db=db,
+                region_code=region_code,
+                metrics=metrics,
+            )
 
         db.commit()
 
