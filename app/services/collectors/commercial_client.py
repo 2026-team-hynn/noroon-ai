@@ -12,18 +12,17 @@ class CommercialClient:
 
     def get_store_list(
         self,
+        signgu_cd: str,
         page_no: int = 1,
         num_of_rows: int = 1000,
-        div_id: str = "ctprvnCd",
-        key: str = "11",
     ) -> str:
 
         response = requests.get(
             self.BASE_URL,
             params={
                 "serviceKey": settings.SEMAS_API_KEY,
-                "divId": div_id,
-                "key": key,
+                "divId": "signguCd",
+                "key": signgu_cd,
                 "pageNo": page_no,
                 "numOfRows": num_of_rows,
                 "type": "xml",
