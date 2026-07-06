@@ -8,7 +8,11 @@ from app.repositories.dataset_repository import (
 from app.utils.region_mapper import (
     RegionMapper,
 )
+from app.utils.logger import (
+    get_logger,
+)
 
+logger = get_logger(__name__)
 
 class NoiseService:
 
@@ -39,7 +43,7 @@ class NoiseService:
         db: Session,
         district_name: str,
         complaint_count: int,
-    ) -> None:
+    ) -> int:
 
         sigungu_code = (
             RegionMapper.find_sigungu_code(
@@ -49,11 +53,14 @@ class NoiseService:
         )
 
         if sigungu_code is None:
-            print(
-                f"[WARN] sigungu not found : {district_name}"
-            )
-            return
 
+            logger.warning(
+                "sigungu not found : %s",
+                district_name,
+            )
+
+            return 0
+        
         regions = (
             RegionMapper.find_regions_by_sigungu(
                 db=db,
@@ -66,6 +73,8 @@ class NoiseService:
                 f"[WARN] no regions : {district_name}"
             )
             return
+        
+        saved_count = 0
 
         for region in regions:
 
@@ -81,7 +90,6 @@ class NoiseService:
                 normalization_method=None,
                 data_version=cls.DATA_VERSION,
             )
+        saved_count += 1
 
-        print(
-            f"[OK] {district_name} -> {len(regions)} regions"
-        )
+        return saved_count

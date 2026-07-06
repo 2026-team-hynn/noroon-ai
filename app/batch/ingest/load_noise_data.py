@@ -92,10 +92,15 @@ def main() -> None:
 
         for district_name, complaint_count in grouped.items():
 
-            NoiseService.save_noise_metrics(
+            saved_count = NoiseService.save_noise_metrics(
                 db=db,
                 district_name=district_name,
                 complaint_count=complaint_count,
+            )
+            logger.info(
+                "%s -> %s regions",
+                district_name,
+                saved_count,
             )
             logger.info(
                 "%s saved",
