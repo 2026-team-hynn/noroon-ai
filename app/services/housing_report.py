@@ -1,4 +1,9 @@
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 class HousingReport:
+
     @staticmethod
     def print_summary(
         officetel_mode: float,
@@ -8,32 +13,41 @@ class HousingReport:
         mapped_count: int,
         failed_count: int,
     ) -> None:
-        print()
 
-        print("===== housing report =====")
-
-        print(
-            f"officetel_mode={officetel_mode}"
+        logger.info(
+            "===== Housing Report ====="
         )
 
-        print(
-            f"rowhouse_mode={rowhouse_mode}"
+        logger.info(
+            "officetel_mode=%s",
+            officetel_mode,
         )
 
-        print(
-            f"apartment_mode={apartment_mode}"
+        logger.info(
+            "rowhouse_mode=%s",
+            rowhouse_mode,
         )
 
-        print(
-            f"average_cost={average_cost}"
+        logger.info(
+            "apartment_mode=%s",
+            apartment_mode,
         )
 
-        print(
-            f"mapped_count={mapped_count}"
+        logger.info(
+            "average_cost=%s",
+            average_cost,
         )
 
-        print(
-            f"failed_count={failed_count}"
+        logger.info(
+            "mapped_count=%s",
+            mapped_count,
         )
 
-        print("==========================")
+        logger.info(
+            "failed_count=%s",
+            failed_count,
+        )
+
+        logger.info(
+            "=========================="
+        )
