@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     MOLIT_OFFICETEL_API_KEY: str = ""
     MOLIT_ROWHOUSE_API_KEY: str = ""
     MOLIT_APARTMENT_API_KEY: str = ""
+    SAFETY_DATA_API_KEY: str = ""
 
     SEMAS_API_KEY: str = ""
     MOIS_API_KEY: str = ""

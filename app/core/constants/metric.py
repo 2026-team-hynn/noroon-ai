@@ -8,6 +8,9 @@ class MetricKey:
 
     # Noise
     NOISE_COMPLAINT_COUNT = "noise_complaint_count"
+    NOISE_CONSTRUCTION_SITE_COUNT = (
+        "noise_construction_site_count"
+    )
 
     # Commercial
     RESTAURANT_COUNT = "restaurant_count"
