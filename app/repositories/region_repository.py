@@ -1,22 +1,34 @@
-# Issue #3 보류 항목
+from sqlalchemy.orm import Session
 
-## DB 연결 테스트
+from app.models.region import Region
 
-현재 개발 환경에 실제 MySQL(RDS 포함)이 존재하지 않음.
 
-보류 대상
+class RegionRepository:
 
-- tests/test_region_repository.py
-- 실제 Session 연결 테스트
+    @staticmethod
+    def find_by_region_code(
+        db: Session,
+        region_code: str,
+    ) -> Region | None:
 
-재개 조건
+        return (
+            db.query(Region)
+            .filter(
+                Region.region_code == region_code
+            )
+            .first()
+        )
 
-- 로컬 MySQL 구축
-또는
-- AWS RDS 생성 완료
+    @staticmethod
+    def find_by_sigungu_name(
+        db: Session,
+        sigungu_name: str,
+    ) -> list[Region]:
 
-검증 항목
-
-- region 조회
-- admin_code -> region_code 조회
-- FK 정상 동작 확인
+        return (
+            db.query(Region)
+            .filter(
+                Region.sigungu_name == sigungu_name
+            )
+            .all()
+        )

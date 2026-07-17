@@ -11,6 +11,21 @@ class Settings(BaseSettings):
     DB_USER: str = ""
     DB_PASSWORD: str = ""
 
+    MOLIT_OFFICETEL_API_KEY: str = ""
+    MOLIT_ROWHOUSE_API_KEY: str = ""
+    MOLIT_APARTMENT_API_KEY: str = ""
+
+    SEMAS_API_KEY: str = ""
+    MOIS_API_KEY: str = ""
+        # Batch
+
+    DATA_VERSION: str = "2025"
+    HOUSING_DEAL_YMD: str = "202507"
+    COMMERCIAL_STANDARD_YM: str = "202503"
+    REQUEST_TIMEOUT: int = 30
+    RETRY_COUNT: int = 3
+    PAGE_SIZE: int = 1000
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
