@@ -68,6 +68,11 @@ class NoiseService:
                 sigungu_name=district_name,
             )
         )
+        logger.info(
+            "district=%s sigungu=%s",
+            district_name,
+            sigungu_code,
+        )
 
         if sigungu_code is None:
 
@@ -84,7 +89,11 @@ class NoiseService:
                 sigungu_code=sigungu_code,
             )
         )
-
+        logger.info(
+            "district=%s region_count=%d",
+            district_name,
+            len(regions),
+        )
         if not regions:
             print(
                 f"[WARN] no regions : {district_name}"
@@ -107,6 +116,6 @@ class NoiseService:
                 normalization_method=NormalizationMethod.NONE,
                 data_version=cls.DATA_VERSION,
             )
-        saved_count += 1
+            saved_count += 1
 
         return saved_count
