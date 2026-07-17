@@ -23,3 +23,8 @@ class MetricKey:
     EDUCATION_LEISURE_FACILITY_COUNT = (
         "education_leisure_facility_count"
     )
+    
+    # Safety
+    FLOOD_EVENT_COUNT = (
+        "flood_event_count"
+    )
