@@ -2,11 +2,17 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
-from app.services.flood_aggregator import (
-    FloodAggregator,
+from app.services.collectors.cctv_collector import (
+    CctvCollector,
 )
 from app.services.collectors.flood_collector import (
     FloodCollector,
+)
+from app.services.cctv_aggregator import (
+    CctvAggregator,
+)
+from app.services.flood_aggregator import (
+    FloodAggregator,
 )
 from app.services.safety_cleaned_dataset_service import (
     SafetyCleanedDatasetService,
@@ -33,15 +39,51 @@ class SafetyPipeline:
             "===== Safety Pipeline Started ====="
         )
 
-        collector = FloodCollector()
+        metric_jobs = [
+            (
+                "Flood",
+                FloodCollector(),
+                FloodAggregator,
+            ),
+            (
+                "CCTV",
+                CctvCollector(),
+                CctvAggregator,
+            ),
+        ]
 
-        flood_rows = (
-            collector.collect()
-        )
+        for (
+            metric_name,
+            collector,
+            aggregator,
+        ) in metric_jobs:
+
+            cls.process_metrics(
+                db=db,
+                metric_name=metric_name,
+                rows=collector.collect(),
+                aggregator=aggregator,
+            )
+
+        db.commit()
 
         logger.info(
-            "Flood rows=%s",
-            len(flood_rows),
+            "===== Safety Pipeline Finished ====="
+        )
+
+    @classmethod
+    def process_metrics(
+        cls,
+        db: Session,
+        metric_name: str,
+        rows: list[dict],
+        aggregator,
+    ) -> None:
+
+        logger.info(
+            "%s rows=%s",
+            metric_name,
+            len(rows),
         )
 
         mapped_count = 0
@@ -49,7 +91,7 @@ class SafetyPipeline:
 
         region_rows = defaultdict(list)
 
-        for row in flood_rows:
+        for row in rows:
 
             region_code = (
                 RegionMapper.find_region_code_by_legal_dong_code(
@@ -75,30 +117,28 @@ class SafetyPipeline:
             mapped_count += 1
 
         logger.info(
-            "Region mapping completed "
+            "%s region mapping completed "
             "(mapped=%s failed=%s)",
+            metric_name,
             mapped_count,
             failed_count,
         )
 
-        region_count = 0
+        saved_count = 0
 
         for (
             region_code,
-            rows,
+            region_metric_rows,
         ) in region_rows.items():
 
             metrics = (
-                FloodAggregator.build_metrics(
-                    rows
+                aggregator.build_metrics(
+                    region_metric_rows
                 )
             )
 
-            logger.info(
-                "[%s] metrics=%s",
-                region_code,
-                metrics,
-            )
+            if not metrics:
+                continue
 
             SafetyCleanedDatasetService.save_region_metrics(
                 db=db,
@@ -106,16 +146,10 @@ class SafetyPipeline:
                 metrics=metrics,
             )
 
-            region_count += 1
-
-        db.commit()
+            saved_count += 1
 
         logger.info(
-            "Safety metrics saved "
-            "(regions=%s)",
-            region_count,
-        )
-
-        logger.info(
-            "===== Safety Pipeline Finished ====="
+            "%s metrics saved (regions=%s)",
+            metric_name,
+            saved_count,
         )

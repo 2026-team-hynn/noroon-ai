@@ -28,3 +28,6 @@ class MetricKey:
     FLOOD_EVENT_COUNT = (
         "flood_event_count"
     )
+    CCTV_COUNT = (
+        "cctv_count"
+    )
