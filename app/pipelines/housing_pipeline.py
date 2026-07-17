@@ -71,7 +71,7 @@ class HousingPipeline:
                 lawd_cd,
             )
 
-        for housing_type in cls.HOUSING_TYPES:
+            for housing_type in cls.HOUSING_TYPES:
 
                 housing_rows.extend(
                     collector.collect(
@@ -125,16 +125,64 @@ class HousingPipeline:
             )
 
         region_count = 0
+        
+        report_officetel = []
+        report_rowhouse = []
+        report_apartment = []
+        report_average = []
 
         for (
             region_code,
             rows,
         ) in region_rows.items():
+            logger.info(
+                "[%s] apartment=%d officetel=%d rowhouse=%d",
+                region_code,
+                sum(
+                    1
+                    for row in rows
+                    if row["housing_type"] == HousingType.APARTMENT
+                ),
+                sum(
+                    1
+                    for row in rows
+                    if row["housing_type"] == HousingType.OFFICETEL
+                ),
+                sum(
+                    1
+                    for row in rows
+                    if row["housing_type"] == HousingType.ROWHOUSE
+                ),
+            )
 
             metrics = HousingAggregator.build_metrics(
                 rows
             )
+            if metrics["officetel_mode"] > 0:
+                report_officetel.append(
+                    metrics["officetel_mode"]
+                )
 
+            if metrics["rowhouse_mode"] > 0:
+                report_rowhouse.append(
+                    metrics["rowhouse_mode"]
+                )
+
+            if metrics["apartment_mode"] > 0:
+                report_apartment.append(
+                    metrics["apartment_mode"]
+                )
+
+            if metrics["housing_cost"] > 0:
+                report_average.append(
+                    metrics["housing_cost"]
+                )
+
+            logger.info(
+                "[%s] metrics=%s",
+                region_code,
+                metrics,
+            )
             HousingCleanedDatasetService.save_region_metrics(
                 db=db,
                 region_code=region_code,
@@ -151,14 +199,29 @@ class HousingPipeline:
         )
 
         HousingReport.print_summary(
-            officetel_mode=0,
-            rowhouse_mode=0,
-            apartment_mode=0,
-            average_cost=0,
+            officetel_mode=(
+                sum(report_officetel) / len(report_officetel)
+                if report_officetel
+                else 0
+            ),
+            rowhouse_mode=(
+                sum(report_rowhouse) / len(report_rowhouse)
+                if report_rowhouse
+                else 0
+            ),
+            apartment_mode=(
+                sum(report_apartment) / len(report_apartment)
+                if report_apartment
+                else 0
+            ),
+            average_cost=(
+                sum(report_average) / len(report_average)
+                if report_average
+                else 0
+            ),
             mapped_count=mapped_count,
             failed_count=failed_count,
-        )
-
+)
         logger.info(
             "Saved region count=%s",
             region_count,
