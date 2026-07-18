@@ -31,3 +31,6 @@ class MetricKey:
     CCTV_COUNT = (
         "cctv_count"
     )
+
+    #Living
+    HIGH_SCHOOL_COUNT = "highschool_count"

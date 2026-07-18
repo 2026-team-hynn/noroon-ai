@@ -9,3 +9,5 @@ class DatasetCode:
     POPULATION = "population"
 
     SAFETY = "safety"
+
+    LIVING = "living"
