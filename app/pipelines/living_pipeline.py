@@ -6,6 +6,8 @@ from app.services.collectors.highschool_collector import HighschoolCollector
 from app.services.highschool_aggregator import HighschoolAggregator
 from app.services.collectors.middleschool_collector import MiddleschoolCollector
 from app.services.middleschool_aggregator import MiddleschoolAggregator
+from app.services.collectors.elementaryschool_collector import ElementaryschoolCollector
+from app.services.elementaryschool_aggregator import ElementaryschoolAggregator
 from app.services.living_cleaned_dataset_service import (
     LivingCleanedDatasetService,
 )
@@ -37,7 +39,11 @@ class LivingPipeline:
                 MiddleschoolCollector(),
                 MiddleschoolAggregator,
             ),
-            
+            (
+                "Elementaryschool",
+                ElementaryschoolCollector(),
+                ElementaryschoolAggregator,
+            ),
         ]
 
         for (
