@@ -34,3 +34,5 @@ class MetricKey:
 
     #Living
     HIGH_SCHOOL_COUNT = "highschool_count"
+    MIDDLE_SCHOOL_COUNT = "middle_school_count"
+    ELEMENTARY_SCHOOL_COUNT = "elementary_school_count"
