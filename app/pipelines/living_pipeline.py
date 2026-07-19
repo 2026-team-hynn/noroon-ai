@@ -8,6 +8,9 @@ from app.services.collectors.middleschool_collector import MiddleschoolCollector
 from app.services.middleschool_aggregator import MiddleschoolAggregator
 from app.services.collectors.elementaryschool_collector import ElementaryschoolCollector
 from app.services.elementaryschool_aggregator import ElementaryschoolAggregator
+from app.services.collectors.bus_passenger_collector import BusPassengerCollector
+from app.services.bus_passenger_aggregator import BusPassengerAggregator
+
 from app.services.living_cleaned_dataset_service import (
     LivingCleanedDatasetService,
 )
@@ -43,6 +46,11 @@ class LivingPipeline:
                 "Elementaryschool",
                 ElementaryschoolCollector(),
                 ElementaryschoolAggregator,
+            ),
+            (
+                "BusPassenger",
+                BusPassengerCollector(),
+                BusPassengerAggregator,
             ),
         ]
 
@@ -88,11 +96,9 @@ class LivingPipeline:
         for row in rows:
 
             region_code = (
-                RegionMapper.find_region_code_by_admin_code(
+                RegionMapper.find_region_code_by_legal_dong_code(
                     db=db,
-                    legal_dong_code=row[
-                        "admin_code"
-                    ],
+                    legal_dong_code=row["admin_code"],
                 )
             )
 

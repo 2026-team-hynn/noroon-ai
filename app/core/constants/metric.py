@@ -36,3 +36,6 @@ class MetricKey:
     HIGH_SCHOOL_COUNT = "highschool_count"
     MIDDLE_SCHOOL_COUNT = "middle_school_count"
     ELEMENTARY_SCHOOL_COUNT = "elementary_school_count"
+
+    BUS_MORNING_PASSENGER = "bus_morning_passenger"
+    BUS_EVENING_PASSENGER = "bus_evening_passenger"

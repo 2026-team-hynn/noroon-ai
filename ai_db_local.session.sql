@@ -1,3 +1,3 @@
-SELECT COUNT(*)
-FROM cleaned_dataset_value
-WHERE dataset_code = 'noise';
+SELECT *
+FROM region_mapping
+WHERE admin_code = '11250770';
