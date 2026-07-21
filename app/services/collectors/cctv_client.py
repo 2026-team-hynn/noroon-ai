@@ -20,13 +20,12 @@ class CctvClient:
         response = requests.get(
             self.BASE_URL,
             params={
-                "serviceKey": settings.SAFETY_DATA_API_KEY,
+                "serviceKey": settings.MOIS_CCTV_API_KEY,
                 "returnType": "json",
                 "pageNo": page_no,
                 "numOfRows": num_of_rows,
             },
             timeout=30,
-            verify=False,
         )
 
         response.raise_for_status()

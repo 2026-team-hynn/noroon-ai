@@ -36,23 +36,11 @@ class CctvCollector:
                 )
             )
 
-            body = response.get(
-                "body"
-            )
+            items = response
 
-            if body is None:
-
-                logger.error(
-                    "CCTV API response body is None: %s",
-                    response,
-                )
-
+            if not items:
+                logger.info("No CCTV data.")
                 break
-
-            items = body.get(
-                "items",
-                [],
-            )
 
             if not items:
                 break

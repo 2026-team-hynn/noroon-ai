@@ -17,7 +17,13 @@ class Settings(BaseSettings):
     MOLIT_ROWHOUSE_API_KEY: str = ""
     MOLIT_APARTMENT_API_KEY: str = ""
 
-    SAFETY_DATA_API_KEY: str = ""
+    MOIS_CCTV_API_KEY: str = ""
+    MOIS_FLOOD_API_KEY: str = ""
+    MOIS_CONSTRUCTION_API_KEY: str = ""
+    
+    MOIS_ELEMENTARY_SCHOOL_API_KEY: str = ""
+    MOIS_MIDDLE_SCHOOL_API_KEY: str = ""
+    MOIS_HIGH_SCHOOL_API_KEY: str = ""
 
     SEMAS_API_KEY: str = ""
     MOIS_API_KEY: str = ""
