@@ -1,3 +1,5 @@
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.repositories.similarity_repository import (
@@ -10,6 +12,7 @@ from app.similarity.similarity_calculator import (
     SimilarityCalculator,
 )
 
+logger = logging.getLogger(__name__)
 
 class SimilarityService:
     """
@@ -27,13 +30,18 @@ class SimilarityService:
         data_version: str,
     ) -> None:
         """
-        Region Similarity를 계산하고 저장한다.
+        Region Similarity 계산 후 저장
         """
 
         feature_vectors = self._feature_vector_builder.build(
             db=db,
             data_version=data_version,
         )
+        if not feature_vectors:
+            logger.warning(
+                "No feature vectors found. Skip similarity calculation."
+            )
+            return
 
         similarities = self._similarity_calculator.calculate(
             feature_vectors=feature_vectors,
@@ -53,3 +61,8 @@ class SimilarityService:
             )
 
         db.commit()
+        
+        logger.info(
+            "Saved %d region similarities.",
+            len(similarities),
+        )
