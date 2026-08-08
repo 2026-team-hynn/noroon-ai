@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     RETRY_COUNT: int = 3
     PAGE_SIZE: int = 1000
 
+    BE_SERVER_URL: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
