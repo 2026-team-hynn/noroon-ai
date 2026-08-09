@@ -17,6 +17,7 @@ class BusPassengerCollector:
 
     def collect(
         self,
+        crtr_dd: str | None = None,
     ) -> list[dict]:
 
         start_index = 1
@@ -29,6 +30,7 @@ class BusPassengerCollector:
             response = self.client.get_bus_passenger(
                 start_index=start_index,
                 end_index=start_index + num_of_rows - 1,
+                crtr_dd=crtr_dd,
             )
 
             body = response.get(

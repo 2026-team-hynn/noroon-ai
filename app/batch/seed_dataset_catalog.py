@@ -57,6 +57,16 @@ DATASETS = [
         origin_unit="count",
         refresh_cycle="yearly",
     ),
+    DatasetCatalog(
+        dataset_code="traffic",
+        dataset_name="대중교통",
+        category_key="traffic",
+        source_org="Seoul Open Data",
+        source_type="open_api",
+        origin_unit="person",
+        refresh_cycle="yearly",
+    ),
+
 ]
 
 

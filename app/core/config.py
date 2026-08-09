@@ -11,8 +11,6 @@ class Settings(BaseSettings):
     DB_USER: str = ""
     DB_PASSWORD: str = ""
 
-    SEOUL_OPEN_API_KEY: str = ""
-
     MOLIT_OFFICETEL_API_KEY: str = ""
     MOLIT_ROWHOUSE_API_KEY: str = ""
     MOLIT_APARTMENT_API_KEY: str = ""
@@ -37,6 +35,9 @@ class Settings(BaseSettings):
     PAGE_SIZE: int = 1000
 
     BE_SERVER_URL: str
+
+    SEOUL_BUS_API_KEY: str = ""
+    SEOUL_DISTRICT_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

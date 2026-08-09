@@ -14,7 +14,7 @@ class BusPassengerClient:
     ) -> dict:
         url = (
             f"{self.BASE_URL}/"
-            f"{settings.SEOUL_OPEN_API_KEY}/"
+            f"{settings.SEOUL_BUS_API_KEY}/"
             f"json/"
             f"tpssEmdBus/"
             f"{start_index}/"
