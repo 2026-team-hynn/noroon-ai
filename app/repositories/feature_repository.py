@@ -15,8 +15,10 @@ class FeatureRepository:
         entity = (
             db.query(RegionFeature)
             .filter(
-                RegionFeature.region_code == feature["region_code"],
-                RegionFeature.data_version == data_version,
+                RegionFeature.region_code
+                == feature["region_code"],
+                RegionFeature.feature_version
+                == data_version,
             )
             .first()
         )
@@ -24,16 +26,28 @@ class FeatureRepository:
         if entity is None:
             entity = RegionFeature(
                 region_code=feature["region_code"],
-                data_version=data_version,
+                feature_version=data_version,
             )
             db.add(entity)
 
-        entity.housing_score = feature["housing_score"]
-        entity.noise_score = feature["noise_score"]
-        entity.safety_score = feature["safety_score"]
-        entity.convenience_score = feature["convenience_score"]
-        entity.traffic_score = feature["traffic_score"]
-        entity.education_score = feature["education_score"]
-        entity.base_score = feature["base_score"]
+        entity.housing_score = feature[
+            "housing_score"
+        ]
+
+        entity.noise_score = feature[
+            "noise_score"
+        ]
+
+        entity.safety_score = feature[
+            "safety_score"
+        ]
+
+        entity.convenience_score = feature[
+            "convenience_score"
+        ]
+
+        entity.base_score = feature[
+            "base_score"
+        ]
 
         return entity

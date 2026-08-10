@@ -65,16 +65,6 @@ class RegionScoreSnapshot(Base):
         nullable=False,
     )
 
-    traffic_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
-
-    population_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
-
     total_score = Column(
         Numeric(5, 2),
         nullable=False,

@@ -25,14 +25,14 @@ class FeatureNormalizer:
         """
 
         if max_value == min_value:
-            return Decimal("100")
+            return Decimal("1")
 
         score = (
             (value - min_value)
             / (max_value - min_value)
-        ) * Decimal("100")
+        ) 
 
         if metric_key in self.REVERSE_METRICS:
-            score = Decimal("100") - score
+            score = Decimal("1")- score
 
         return score.quantize(Decimal("0.01"))
