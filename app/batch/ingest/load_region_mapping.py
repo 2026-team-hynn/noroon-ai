@@ -227,6 +227,18 @@ def get_region_mapping_for_district(
         district_row["DONG_NM"]
     ).strip()
 
+    if (
+        sigungu_name == "동대문구"
+        and original_admin_name == "용신동"
+    ):
+        return {
+            "admin_code": "11060810",
+            "region_codes": [
+                "1123010100",
+                "1123010200",
+            ],
+        }
+
     candidates = get_admin_name_candidates(
         original_admin_name
     )
