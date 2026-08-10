@@ -7,7 +7,9 @@ from app.core.config import (
 
 class MiddleschoolClient:
 
-    BASE_URL = "https://www.safetydata.go.kr/V2/api/DSSP-IF-00596"
+    BASE_URL = (
+        "https://www.safetydata.go.kr/V2/api/DSSP-IF-00596"
+    )
 
     def get_middleschool_count(
         self,
@@ -18,7 +20,9 @@ class MiddleschoolClient:
         response = requests.get(
             self.BASE_URL,
             params={
-                "serviceKey": settings.SAFETY_DATA_API_KEY,
+                "serviceKey": (
+                    settings.MOIS_MIDDLE_SCHOOL_API_KEY
+                ),
                 "returnType": "json",
                 "pageNo": page_no,
                 "numOfRows": num_of_rows,

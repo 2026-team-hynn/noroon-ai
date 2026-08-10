@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from app.services.collectors.elementaryschool_client import (
     ElementaryschoolClient,
 )
@@ -7,6 +5,7 @@ from app.services.collectors.elementaryschool_client import (
 from app.utils.logger import (
     get_logger,
 )
+
 
 logger = get_logger(__name__)
 
@@ -19,11 +18,10 @@ class ElementaryschoolCollector:
 
     def collect(
         self,
+        target_year: int,
     ) -> list[dict]:
 
-        current_year = (
-            datetime.now().year
-        )
+        current_year = target_year
 
         page_no = 1
 
@@ -49,10 +47,31 @@ class ElementaryschoolCollector:
 
                 break
 
-            items = body.get(
-                "items",
-                [],
-            )
+            if isinstance(
+                body,
+                list,
+            ):
+
+                items = body
+
+            elif isinstance(
+                body,
+                dict,
+            ):
+
+                items = body.get(
+                    "items",
+                    [],
+                )
+
+            else:
+
+                logger.error(
+                    "Unexpected Elementaryschool API body type: %s",
+                    type(body).__name__,
+                )
+
+                break
 
             if not items:
                 break
@@ -105,7 +124,9 @@ class ElementaryschoolCollector:
                     {
                         "admin_code": admin_code,
                         "year": year,
-                        "elementaryschool_count": elementaryschool_count,
+                        "elementaryschool_count": (
+                            elementaryschool_count
+                        ),
                     }
                 )
 
@@ -115,6 +136,9 @@ class ElementaryschoolCollector:
                 len(items),
                 len(rows),
             )
+
+            if len(items) < 1000:
+                break
 
             page_no += 1
 

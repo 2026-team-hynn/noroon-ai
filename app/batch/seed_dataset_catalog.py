@@ -66,6 +66,15 @@ DATASETS = [
         origin_unit="person",
         refresh_cycle="yearly",
     ),
+    DatasetCatalog(
+        dataset_code="living",
+        dataset_name="생활",
+        category_key="living",
+        source_org="MOIS / Seoul Open Data",
+        source_type="open_api",
+        origin_unit="count",
+        refresh_cycle="yearly",
+    ),
 
 ]
 

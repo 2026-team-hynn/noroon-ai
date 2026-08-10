@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from app.services.collectors.middleschool_client import (
     MiddleschoolClient,
 )
@@ -8,10 +6,13 @@ from app.utils.logger import (
     get_logger,
 )
 
+
 logger = get_logger(__name__)
 
 
 class MiddleschoolCollector:
+
+    PAGE_SIZE = 1000
 
     def __init__(self):
 
@@ -19,11 +20,8 @@ class MiddleschoolCollector:
 
     def collect(
         self,
+        target_year: int,
     ) -> list[dict]:
-
-        current_year = (
-            datetime.now().year
-        )
 
         page_no = 1
 
@@ -33,7 +31,7 @@ class MiddleschoolCollector:
 
             response = self.client.get_middleschool_count(
                 page_no=page_no,
-                num_of_rows=1000,
+                num_of_rows=self.PAGE_SIZE,
             )
 
             body = response.get(
@@ -43,16 +41,37 @@ class MiddleschoolCollector:
             if body is None:
 
                 logger.error(
-                    "Highschool API response body is None: %s",
+                    "Middleschool API response body is None: %s",
                     response,
                 )
 
                 break
 
-            items = body.get(
-                "items",
-                [],
-            )
+            if isinstance(
+                body,
+                list,
+            ):
+
+                items = body
+
+            elif isinstance(
+                body,
+                dict,
+            ):
+
+                items = body.get(
+                    "items",
+                    [],
+                )
+
+            else:
+
+                logger.error(
+                    "Unexpected Middleschool API body type: %s",
+                    type(body).__name__,
+                )
+
+                break
 
             if not items:
                 break
@@ -72,7 +91,7 @@ class MiddleschoolCollector:
                 ):
                     continue
 
-                if year != current_year:
+                if year != target_year:
                     continue
 
                 admin_code = item.get(
@@ -115,6 +134,9 @@ class MiddleschoolCollector:
                 len(items),
                 len(rows),
             )
+
+            if len(items) < self.PAGE_SIZE:
+                break
 
             page_no += 1
 
