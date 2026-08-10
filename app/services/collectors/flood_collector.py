@@ -37,12 +37,10 @@ class FloodCollector:
             )
 
             body = (
-                response.get("body", {})
+                response.get("body", [])
             )
 
-            items = (
-                body.get("items", [])
-            )
+            items = body
 
             if not items:
                 break
