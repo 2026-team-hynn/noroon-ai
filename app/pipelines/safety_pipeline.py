@@ -1,3 +1,6 @@
+from app.core.constants.metric import MetricKey
+from app.models.region import Region
+
 from collections import defaultdict
 from datetime import datetime
 
@@ -163,6 +166,15 @@ class SafetyPipeline:
         collector = FloodCollector()
 
         rows = collector.collect()
+
+        logger.info(
+            "Flood collected admin codes=%s",
+            [
+                row.get("admin_code")
+                for row in rows
+            ],
+        )
+        
 
         logger.info(
             "Flood collection completed "
@@ -514,25 +526,12 @@ class SafetyPipeline:
 
         for row in rows:
 
-            admin_code = str(
-                row.get(
-                    "admin_code",
-                    "",
-                )
-            ).strip()
-
-            if not admin_code:
-                failed_count += 1
-                continue
-
-            # 서울 행정동만 처리
-            if not admin_code.startswith("11"):
-                continue
-
             region_code = (
                 RegionMapper.find_region_code_by_legal_dong_code(
                     db=db,
-                    legal_dong_code=admin_code,
+                    legal_dong_code=row[
+                        "admin_code"
+                    ],
                 )
             )
 
@@ -540,18 +539,13 @@ class SafetyPipeline:
 
                 failed_count += 1
 
-                logger.warning(
-                    "%s region mapping failed "
-                    "(admin_code=%s)",
-                    metric_name,
-                    admin_code,
-                )
-
                 continue
 
             region_rows[
                 region_code
-            ].append(row)
+            ].append(
+                row
+            )
 
             mapped_count += 1
 
@@ -563,25 +557,59 @@ class SafetyPipeline:
             failed_count,
         )
 
+        # --------------------------------------------------
+        # 서울 467개 법정동 전체를 기준으로 저장
+        # 데이터가 없는 지역은 0으로 저장
+        # --------------------------------------------------
+
+        seoul_regions = (
+            db.query(Region)
+            .filter(
+                Region.sido_code == "11"
+            )
+            .all()
+        )
+
         saved_count = 0
+        zero_count = 0
 
-        for (
-            region_code,
-            region_metric_rows,
-        ) in region_rows.items():
+        for region in seoul_regions:
 
-            metrics = (
-                aggregator.build_metrics(
-                    region_metric_rows
+            region_metric_rows = (
+                region_rows.get(
+                    region.region_code,
+                    [],
                 )
             )
+
+            if region_metric_rows:
+
+                metrics = (
+                    aggregator.build_metrics(
+                        region_metric_rows
+                    )
+                )
+
+            else:
+
+                # 해당 지역에 원천 데이터가 없으면
+                # 해당 Safety metric을 0으로 저장
+                metrics = {
+                    (
+                        MetricKey.FLOOD_EVENT_COUNT
+                        if metric_name == "Flood"
+                        else MetricKey.CCTV_COUNT
+                    ): 0.0,
+                }
+
+                zero_count += 1
 
             if not metrics:
                 continue
 
             SafetyCleanedDatasetService.save_region_metrics(
                 db=db,
-                region_code=region_code,
+                region_code=region.region_code,
                 metrics=metrics,
             )
 
@@ -589,7 +617,8 @@ class SafetyPipeline:
 
         logger.info(
             "%s metrics saved "
-            "(regions=%s)",
+            "(regions=%s zero_filled=%s)",
             metric_name,
             saved_count,
+            zero_count,
         )

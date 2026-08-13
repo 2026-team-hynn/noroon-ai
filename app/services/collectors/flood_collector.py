@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from app.services.collectors.flood_client import (
     FloodClient,
 )
@@ -7,22 +5,18 @@ from app.utils.logger import (
     get_logger,
 )
 
+
 logger = get_logger(__name__)
 
 
 class FloodCollector:
 
     def __init__(self):
-
         self.client = FloodClient()
 
     def collect(
         self,
     ) -> list[dict]:
-
-        current_year = (
-            datetime.now().year
-        )
 
         page_no = 1
 
@@ -40,28 +34,19 @@ class FloodCollector:
                 response.get("body", [])
             )
 
-            items = body
-
-            if not items:
+            if not isinstance(body, list):
+                logger.warning(
+                    "Flood API body is not a list "
+                    "(page=%s type=%s)",
+                    page_no,
+                    type(body).__name__,
+                )
                 break
 
-            for item in items:
+            if not body:
+                break
 
-                try:
-
-                    year = int(
-                        item["MSTN_YR"]
-                    )
-
-                except (
-                    KeyError,
-                    ValueError,
-                    TypeError,
-                ):
-                    continue
-
-                if year < current_year - 2:
-                    continue
+            for item in body:
 
                 admin_code = item.get(
                     "DAM_RGN_DONG_CD"
@@ -70,9 +55,15 @@ class FloodCollector:
                 if not admin_code:
                     continue
 
+                year = item.get(
+                    "MSTN_YR"
+                )
+
                 rows.append(
                     {
-                        "admin_code": admin_code,
+                        "admin_code": str(
+                            admin_code
+                        ).strip(),
                         "year": year,
                     }
                 )
@@ -80,7 +71,7 @@ class FloodCollector:
             logger.info(
                 "Flood page=%s rows=%s total=%s",
                 page_no,
-                len(items),
+                len(body),
                 len(rows),
             )
 
