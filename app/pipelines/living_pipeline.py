@@ -293,6 +293,9 @@ class LivingPipeline:
             if not admin_code:
                 continue
 
+            if not admin_code.startswith("11"):
+                continue
+
             if not year:
                 continue
 
@@ -518,6 +521,9 @@ class LivingPipeline:
             ).strip()
 
             if not admin_code:
+                continue
+
+            if not admin_code.startswith("11"):
                 continue
 
             if not year:
