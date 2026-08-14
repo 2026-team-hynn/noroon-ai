@@ -33,6 +33,9 @@ from app.services.collectors.elementaryschool_collector import (
 from app.services.elementaryschool_aggregator import (
     ElementaryschoolAggregator,
 )
+from app.services.collectors.bus_passenger_collector import (
+    BusPassengerCollector,
+)
 
 from app.services.living_cleaned_dataset_service import (
     LivingCleanedDatasetService,
@@ -60,6 +63,8 @@ from app.core.config import (
     settings,
 )
 
+from app.core.constants.metric import MetricKey
+
 logger = get_logger(__name__)
 
 
@@ -71,7 +76,7 @@ class LivingPipeline:
     # Traffic
     # --------------------------------------------------
 
-    TRAFFIC_DATASET_CODE = DatasetCode.TRAFFIC
+    TRAFFIC_DATASET_CODE = DatasetCode.LIVING
 
     TRAFFIC_DISTRICT_MASTER_METRIC_KEY = (
     "district_master"
@@ -1298,6 +1303,128 @@ class LivingPipeline:
             for row in district_rows
         }
 
+        # --------------------------------------------------
+        # 2. Bus Passenger Raw Cache
+        # --------------------------------------------------
+
+        raw_count = (
+            RawDatasetRepository.count_by_dataset_and_date(
+                db=db,
+                dataset_code=cls.TRAFFIC_DATASET_CODE,
+                metric_key=cls.TRAFFIC_RAW_METRIC_KEY,
+                collected_date=crtr_dd,
+            )
+        )
+
+        logger.info(
+            "Traffic raw cache "
+            "(date=%s count=%s)",
+            crtr_dd,
+            raw_count,
+        )
+
+        if raw_count == 0:
+
+            logger.info(
+                "Traffic raw cache missing. "
+                "Starting Bus Passenger API collection."
+            )
+
+            collector = BusPassengerCollector()
+
+            traffic_rows = collector.collect(
+                crtr_dd=crtr_dd,
+            )
+
+            logger.info(
+                "Bus passenger collection completed "
+                "(rows=%s)",
+                len(traffic_rows),
+            )
+
+            collected_at = datetime.now()
+
+            saved_raw_count = 0
+
+            for row in traffic_rows:
+
+                dong_id = str(
+                    row.get(
+                        "admin_code",
+                        "",
+                    )
+                ).strip()
+
+                if len(dong_id) != 8:
+                    continue
+
+                payload = {
+                    "CRTR_DD": row.get(
+                        "date"
+                    ),
+                    "DONG_ID": dong_id,
+                    "BUS_PSNG": row.get(
+                        "bus_psng"
+                    ),
+                    "BUS_PSNG_07": row.get(
+                        "bus_psng_07"
+                    ),
+                    "BUS_PSNG_08": row.get(
+                        "bus_psng_08"
+                    ),
+                    "BUS_PSNG_09": row.get(
+                        "bus_psng_09"
+                    ),
+                    "BUS_PSNG_10": row.get(
+                        "bus_psng_10"
+                    ),
+                    "BUS_PSNG_17": row.get(
+                        "bus_psng_17"
+                    ),
+                    "BUS_PSNG_18": row.get(
+                        "bus_psng_18"
+                    ),
+                    "BUS_PSNG_19": row.get(
+                        "bus_psng_19"
+                    ),
+                    "BUS_PSNG_20": row.get(
+                        "bus_psng_20"
+                    ),
+                }
+
+                RawDatasetRepository.save_raw(
+                    db=db,
+                    dataset_code=cls.TRAFFIC_DATASET_CODE,
+                    source_region_code=dong_id,
+                    metric_key=cls.TRAFFIC_RAW_METRIC_KEY,
+                    metric_value=row.get(
+                        "bus_psng"
+                    ),
+                    extra_payload=payload,
+                    collected_at=collected_at,
+                )
+
+                saved_raw_count += 1
+
+            db.commit()
+
+            logger.info(
+                "Traffic raw data saved "
+                "(rows=%s)",
+                saved_raw_count,
+            )
+
+        else:
+
+            logger.info(
+                "Traffic raw cache exists. "
+                "Bus Passenger API call skipped."
+            )
+
+        # --------------------------------------------------
+        # 3. DB Raw 데이터 조회
+        # --------------------------------------------------
+
         raw_rows = (
             RawDatasetRepository.find_by_dataset_and_date(
                 db=db,
@@ -1305,6 +1432,12 @@ class LivingPipeline:
                 metric_key=cls.TRAFFIC_RAW_METRIC_KEY,
                 collected_date=crtr_dd,
             )
+        )
+
+        logger.info(
+            "Traffic raw data loaded from DB "
+            "(rows=%s)",
+            len(raw_rows),
         )
 
         logger.info(
@@ -1422,10 +1555,10 @@ class LivingPipeline:
             ]
 
             district_metrics = {
-                "commute_in": (
+                MetricKey.BUS_MORNING_PASSENGER: (
                     sum(morning_values) / 4
                 ),
-                "commute_out": (
+                MetricKey.BUS_EVENING_PASSENGER: (
                     sum(evening_values) / 4
                 ),
             }
@@ -1442,42 +1575,61 @@ class LivingPipeline:
 
             mapped_count += 1
 
-        saved_region_count = 0
+            saved_region_count = 0
 
-        for (
-            region_code,
-            district_metrics_list,
-        ) in region_metric_rows.items():
+            for (
+                region_code,
+                district_metrics_list,
+            ) in region_metric_rows.items():
 
-            if not district_metrics_list:
-                continue
+                if not district_metrics_list:
+                    continue
 
-            commute_in = (
-                sum(
-                    item["commute_in"]
-                    for item in district_metrics_list
+                morning_passenger = (
+                    sum(
+                        item[
+                            MetricKey.BUS_MORNING_PASSENGER
+                        ]
+                        for item in district_metrics_list
+                    )
+                    / len(district_metrics_list)
                 )
-                / len(district_metrics_list)
-            )
 
-            commute_out = (
-                sum(
-                    item["commute_out"]
-                    for item in district_metrics_list
+                evening_passenger = (
+                    sum(
+                        item[
+                            MetricKey.BUS_EVENING_PASSENGER
+                        ]
+                        for item in district_metrics_list
+                    )
+                    / len(district_metrics_list)
                 )
-                / len(district_metrics_list)
-            )
 
-            LivingCleanedDatasetService.save_region_metrics(
-                db=db,
-                region_code=region_code,
-                metrics={
-                    "commute_in": commute_in,
-                    "commute_out": commute_out,
-                },
-            )
+                LivingCleanedDatasetService.save_region_metrics(
+                    db=db,
+                    region_code=region_code,
+                    metrics={
+                        MetricKey.BUS_MORNING_PASSENGER: (
+                            morning_passenger
+                        ),
+                        MetricKey.BUS_EVENING_PASSENGER: (
+                            evening_passenger
+                        ),
+                    },
+                    data_version=data_version,
+                )
 
-            saved_region_count += 1
+                saved_region_count += 1
+
+            logger.info(
+                "Living Traffic metrics saved "
+                "(mapped=%s saved_regions=%s failed=%s "
+                "data_version=%s)",
+                mapped_count,
+                saved_region_count,
+                failed_count,
+                data_version,
+            )
 
         logger.info(
             "Living Traffic metrics saved "

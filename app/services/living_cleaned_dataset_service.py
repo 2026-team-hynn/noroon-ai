@@ -29,6 +29,7 @@ class LivingCleanedDatasetService:
         region_code: str,
         metric_key: str,
         metric_value: float,
+        data_version: str | None = None,
     ) -> None:
 
         DatasetRepository.upsert_metric(
@@ -39,7 +40,11 @@ class LivingCleanedDatasetService:
             metric_value=metric_value,
             aggregation_method=AggregationMethod.COUNT,
             normalization_method=NormalizationMethod.NONE,
-            data_version=cls.DATA_VERSION,
+            data_version=(
+                data_version
+                if data_version is not None
+                else cls.DATA_VERSION
+            ),
         )
 
     @classmethod
@@ -48,6 +53,7 @@ class LivingCleanedDatasetService:
         db: Session,
         region_code: str,
         metrics: dict[str, float],
+        data_version: str | None = None,
     ) -> None:
 
         for (
@@ -60,4 +66,5 @@ class LivingCleanedDatasetService:
                 region_code=region_code,
                 metric_key=metric_key,
                 metric_value=metric_value,
+                data_version=data_version,
             )

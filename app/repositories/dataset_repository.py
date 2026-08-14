@@ -47,3 +47,5 @@ class DatasetRepository:
                 data_version=data_version,
             )
         )
+        
+        db.flush()

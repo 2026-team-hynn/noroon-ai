@@ -20,15 +20,17 @@ from app.services.collectors.bus_passenger_collector import (
 from app.services.traffic_cleaned_dataset_service import (
     TrafficCleanedDatasetService,
 )
+from app.core.constants.metric import MetricKey
 from app.utils.logger import get_logger
 
+from app.core.constants.dataset import DatasetCode
 
 logger = get_logger(__name__)
 
 
 class TrafficPipeline:
 
-    DATASET_CODE = "traffic"
+    DATASET_CODE = "living"
 
     BUS_RAW_METRIC_KEY = "bus_passenger_raw"
 
@@ -427,8 +429,8 @@ class TrafficPipeline:
             )
 
             region_metrics = {
-                "commute_in": commute_in,
-                "commute_out": commute_out,
+                MetricKey.BUS_MORNING_PASSENGER: commute_in,
+                MetricKey.BUS_EVENING_PASSENGER: commute_out,
             }
 
             logger.info(

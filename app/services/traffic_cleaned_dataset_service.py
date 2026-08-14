@@ -19,7 +19,7 @@ from app.core.constants.normalization import (
 
 class TrafficCleanedDatasetService:
 
-    DATASET_CODE = DatasetCode.TRAFFIC
+    DATASET_CODE = DatasetCode.LIVING
 
     @classmethod
     def save_metric(
