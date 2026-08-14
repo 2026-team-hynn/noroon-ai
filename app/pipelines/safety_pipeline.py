@@ -465,7 +465,8 @@ class SafetyPipeline:
                 continue
 
             cctv_count = payload.get(
-                "cctv_count"
+                "cctv_count",
+                raw_row.metric_value,
             )
 
             if cctv_count is None:
@@ -475,31 +476,63 @@ class SafetyPipeline:
                 cctv_count = float(
                     cctv_count
                 )
-
             except (
                 TypeError,
                 ValueError,
             ):
                 continue
 
-            rows.append(
-                {
-                    "admin_code": admin_code,
-                    "year": payload.get(
-                        "year"
-                    ),
-                    "cctv_count": cctv_count,
-                }
+            # --------------------------------------------------
+            # CCTV API는 자치구 단위 코드 제공
+            # 예:
+            # 1111000000 -> 종로구
+            # 1121500000 -> 광진구
+            #
+            # Region.sigungu_code는 5자리이므로
+            # CCTV 코드 앞 5자리를 사용한다.
+            # --------------------------------------------------
+
+            sigungu_code = admin_code[:5]
+
+            regions = (
+                db.query(Region)
+                .filter(
+                    Region.sido_code == "11",
+                    Region.sigungu_code
+                    == sigungu_code,
+                )
+                .all()
             )
+
+            if not regions:
+                logger.warning(
+                    "CCTV sigungu mapping failed "
+                    "(admin_code=%s sigungu_code=%s)",
+                    admin_code,
+                    sigungu_code,
+                )
+                continue
+
+            for region in regions:
+
+                rows.append(
+                    {
+                        "admin_code": region.region_code,
+                        "year": payload.get(
+                            "year"
+                        ),
+                        "cctv_count": cctv_count,
+                    }
+                )
 
         logger.info(
             "CCTV rows prepared from Raw "
-            "(rows=%s)",
+            "(raw_rows=%s expanded_rows=%s)",
+            len(raw_rows),
             len(rows),
         )
 
         return rows
-
     # ==================================================
     # Mapping + Aggregation + Cleaned
     # ==================================================
@@ -526,14 +559,15 @@ class SafetyPipeline:
 
         for row in rows:
 
-            region_code = (
-                RegionMapper.find_region_code_by_legal_dong_code(
-                    db=db,
-                    legal_dong_code=row[
-                        "admin_code"
-                    ],
+            if metric_name == "CCTV":
+                region_code = row["admin_code"]
+            else:
+                region_code = (
+                    RegionMapper.find_region_code_by_legal_dong_code(
+                        db=db,
+                        legal_dong_code=row["admin_code"],
+                    )
                 )
-            )
 
             if region_code is None:
 

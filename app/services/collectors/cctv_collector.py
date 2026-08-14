@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from app.services.collectors.cctv_client import (
     CctvClient,
 )
@@ -7,26 +5,22 @@ from app.utils.logger import (
     get_logger,
 )
 
+
 logger = get_logger(__name__)
 
 
 class CctvCollector:
 
     def __init__(self):
-
         self.client = CctvClient()
 
     def collect(
         self,
     ) -> list[dict]:
 
-        current_year = (
-            datetime.now().year
-        )
-
         page_no = 1
 
-        rows = []
+        all_rows = []
 
         while True:
 
@@ -36,10 +30,47 @@ class CctvCollector:
                 )
             )
 
-            items = response
+            if not isinstance(response, dict):
+                logger.warning(
+                    "CCTV API response is not dict "
+                    "(page=%s)",
+                    page_no,
+                )
+                break
 
-            if not items:
-                logger.info("No CCTV data.")
+            header = response.get(
+                "header",
+                {},
+            )
+
+            result_code = str(
+                header.get(
+                    "resultCode",
+                    "",
+                )
+            ).strip()
+
+            if result_code != "00":
+                logger.warning(
+                    "CCTV API error "
+                    "(page=%s code=%s message=%s)",
+                    page_no,
+                    result_code,
+                    header.get("resultMsg"),
+                )
+                break
+
+            items = response.get(
+                "body"
+            )
+
+            if not isinstance(items, list):
+                logger.warning(
+                    "CCTV API body is not a list "
+                    "(page=%s type=%s)",
+                    page_no,
+                    type(items).__name__,
+                )
                 break
 
             if not items:
@@ -48,19 +79,14 @@ class CctvCollector:
             for item in items:
 
                 try:
-
                     year = int(
                         item["YR"]
                     )
-
                 except (
                     KeyError,
                     TypeError,
                     ValueError,
                 ):
-                    continue
-
-                if year != current_year:
                     continue
 
                 admin_code = item.get(
@@ -78,20 +104,20 @@ class CctvCollector:
                     continue
 
                 try:
-
                     cctv_count = float(
                         stats_value
                     )
-
                 except (
                     TypeError,
                     ValueError,
                 ):
                     continue
 
-                rows.append(
+                all_rows.append(
                     {
-                        "admin_code": admin_code,
+                        "admin_code": str(
+                            admin_code
+                        ).strip(),
                         "year": year,
                         "cctv_count": cctv_count,
                     }
@@ -101,13 +127,33 @@ class CctvCollector:
                 "CCTV page=%s rows=%s total=%s",
                 page_no,
                 len(items),
-                len(rows),
+                len(all_rows),
             )
 
             page_no += 1
 
+        if not all_rows:
+            logger.info(
+                "CCTV collected rows=0"
+            )
+            return []
+
+        latest_year = max(
+            row["year"]
+            for row in all_rows
+        )
+
+        rows = [
+            row
+            for row in all_rows
+            if row["year"] == latest_year
+        ]
+
         logger.info(
-            "CCTV collected rows=%s",
+            "CCTV latest year=%s "
+            "all_rows=%s latest_rows=%s",
+            latest_year,
+            len(all_rows),
             len(rows),
         )
 

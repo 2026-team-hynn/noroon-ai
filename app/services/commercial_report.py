@@ -12,8 +12,6 @@ class CommercialReport:
         saved_region_count: int,
     ) -> None:
 
-        logger.info()
-
         logger.info("===== Commercial Report =====")
 
         logger.info(
