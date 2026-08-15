@@ -421,7 +421,7 @@ class CommercialPipeline:
                 db=db,
                 region_code=region_code,
                 metrics=metrics,
-            )
+             )
 
             saved_region_count += 1
 
