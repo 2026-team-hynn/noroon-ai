@@ -40,7 +40,7 @@ class MetricKey:
     BUS_MORNING_PASSENGER = "bus_morning_passenger"
     BUS_EVENING_PASSENGER = "bus_evening_passenger"
 
-        # Population
+    # Population
 
     POPULATION_TOTAL = "population_total"
     POPULATION_MALE = "population_male"
@@ -57,3 +57,24 @@ class MetricKey:
     POPULATION_AGE_80_89 = "population_age_80_89"
     POPULATION_AGE_90_99 = "population_age_90_99"
     POPULATION_AGE_100_PLUS = "population_age_100_plus"
+
+    # Area
+    ESTIMATED_LEGAL_DONG_AREA = "estimated_legal_dong_area"
+
+    CCTV_COUNT_PER_AREA = "cctv_count_per_area"
+
+    RESTAURANT_COUNT_PER_AREA = (
+        "restaurant_count_per_area"
+    )
+
+    CONVENIENCE_FACILITY_COUNT_PER_AREA = (
+        "convenience_facility_count_per_area"
+    )
+
+    MEDICAL_FACILITY_COUNT_PER_AREA = (
+        "medical_facility_count_per_area"
+    )
+
+    EDUCATION_LEISURE_FACILITY_COUNT_PER_AREA = (
+        "education_leisure_facility_count_per_area"
+    )

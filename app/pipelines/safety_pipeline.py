@@ -1,6 +1,3 @@
-from app.core.constants.metric import MetricKey
-from app.models.region import Region
-
 from collections import defaultdict
 from datetime import datetime
 
@@ -8,6 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.core.constants.dataset import (
     DatasetCode,
+)
+from app.core.constants.metric import (
+    MetricKey,
+)
+from app.models.cleaned_dataset_value import (
+    CleanedDatasetValue,
+)
+from app.models.region import (
+    Region,
 )
 from app.repositories.raw_dataset_repository import (
     RawDatasetRepository,
@@ -42,6 +48,14 @@ class SafetyPipeline:
 
     DATASET_CODE = DatasetCode.SAFETY
 
+    AREA_DATASET_CODE = DatasetCode.AREA
+
+    AREA_METRIC_KEY = (
+        MetricKey.ESTIMATED_LEGAL_DONG_AREA
+    )
+
+    AREA_DATA_VERSION = "2025"
+
     FLOOD_RAW_METRIC_KEY = (
         "flood_raw"
     )
@@ -53,6 +67,14 @@ class SafetyPipeline:
     COLLECTION_YEAR_KEY = (
         "COLLECTION_YEAR"
     )
+
+    AREA_DATASET_CODE = DatasetCode.AREA
+
+    AREA_METRIC_KEY = (
+        MetricKey.ESTIMATED_LEGAL_DONG_AREA
+    )
+
+    AREA_DATA_VERSION = "2025"
 
     @classmethod
     def run(
@@ -174,7 +196,6 @@ class SafetyPipeline:
                 for row in rows
             ],
         )
-        
 
         logger.info(
             "Flood collection completed "
@@ -442,6 +463,123 @@ class SafetyPipeline:
             )
         )
 
+        # --------------------------------------------------
+        # 법정동별 추정면적 조회
+        #
+        # area dataset:
+        # estimated_legal_dong_area
+        # data_version = 2025
+        # --------------------------------------------------
+
+        area_rows = (
+            db.query(
+                CleanedDatasetValue.region_code,
+                CleanedDatasetValue.metric_value,
+            )
+            .filter(
+                CleanedDatasetValue.dataset_code
+                == cls.AREA_DATASET_CODE,
+                CleanedDatasetValue.metric_key
+                == cls.AREA_METRIC_KEY,
+                CleanedDatasetValue.data_version
+                == cls.AREA_DATA_VERSION,
+            )
+            .all()
+        )
+
+        region_area: dict[str, float] = {}
+
+        for row in area_rows:
+
+            region_code = str(
+                row.region_code
+            ).strip()
+
+            if not region_code:
+                continue
+
+            try:
+                area = float(
+                    row.metric_value
+                )
+            except (
+                TypeError,
+                ValueError,
+            ):
+                continue
+
+            if area <= 0:
+                continue
+
+            region_area[
+                region_code
+            ] = area
+
+        logger.info(
+            "CCTV area data loaded "
+            "(regions=%s)",
+            len(region_area),
+        )
+
+        # --------------------------------------------------
+        # 서울 법정동을 자치구별로 그룹화
+        #
+        # sigungu_code = Region.sigungu_code
+        # --------------------------------------------------
+
+        seoul_regions = (
+            db.query(Region)
+            .filter(
+                Region.sido_code == "11"
+            )
+            .all()
+        )
+
+        regions_by_sigungu: dict[
+            str,
+            list[Region],
+        ] = defaultdict(list)
+
+        for region in seoul_regions:
+
+            sigungu_code = str(
+                region.sigungu_code
+            ).strip()
+
+            if not sigungu_code:
+                continue
+
+            regions_by_sigungu[
+                sigungu_code
+            ].append(region)
+
+        # --------------------------------------------------
+        # 자치구별 추정면적 합계
+        # --------------------------------------------------
+
+        sigungu_total_area: dict[
+            str,
+            float,
+        ] = {}
+
+        for sigungu_code, regions in (
+            regions_by_sigungu.items()
+        ):
+
+            total_area = sum(
+                region_area.get(
+                    region.region_code,
+                    0.0,
+                )
+                for region in regions
+            )
+
+            if total_area > 0:
+
+                sigungu_total_area[
+                    sigungu_code
+                ] = total_area
+
         rows = []
 
         for raw_row in raw_rows:
@@ -484,6 +622,7 @@ class SafetyPipeline:
 
             # --------------------------------------------------
             # CCTV API는 자치구 단위 코드 제공
+            #
             # 예:
             # 1111000000 -> 종로구
             # 1121500000 -> 광진구
@@ -495,35 +634,101 @@ class SafetyPipeline:
             sigungu_code = admin_code[:5]
 
             regions = (
-                db.query(Region)
-                .filter(
-                    Region.sido_code == "11",
-                    Region.sigungu_code
-                    == sigungu_code,
+                regions_by_sigungu.get(
+                    sigungu_code,
+                    [],
                 )
-                .all()
             )
 
             if not regions:
+
                 logger.warning(
                     "CCTV sigungu mapping failed "
-                    "(admin_code=%s sigungu_code=%s)",
+                    "(admin_code=%s "
+                    "sigungu_code=%s)",
                     admin_code,
                     sigungu_code,
                 )
+
                 continue
+
+            total_area = (
+                sigungu_total_area.get(
+                    sigungu_code,
+                    0.0,
+                )
+            )
+
+            if total_area <= 0:
+
+                logger.warning(
+                    "CCTV area allocation failed: "
+                    "sigungu total area is zero "
+                    "(admin_code=%s "
+                    "sigungu_code=%s)",
+                    admin_code,
+                    sigungu_code,
+                )
+
+                continue
+
+            allocated_count = 0.0
 
             for region in regions:
 
+                area = region_area.get(
+                    region.region_code,
+                    0.0,
+                )
+
+                if area <= 0:
+
+                    logger.warning(
+                        "CCTV area allocation skipped "
+                        "for region without area "
+                        "(region_code=%s "
+                        "sigungu_code=%s)",
+                        region.region_code,
+                        sigungu_code,
+                    )
+
+                    continue
+
+                allocated_cctv = (
+                    cctv_count
+                    * area
+                    / total_area
+                )
+
+                allocated_count += (
+                    allocated_cctv
+                )
+
                 rows.append(
                     {
-                        "admin_code": region.region_code,
+                        "admin_code": (
+                            region.region_code
+                        ),
                         "year": payload.get(
                             "year"
                         ),
-                        "cctv_count": cctv_count,
+                        "cctv_count": (
+                            allocated_cctv
+                        ),
                     }
                 )
+
+            logger.info(
+                "CCTV area allocation completed "
+                "(sigungu_code=%s "
+                "source_count=%.4f "
+                "allocated_count=%.4f "
+                "regions=%s)",
+                sigungu_code,
+                cctv_count,
+                allocated_count,
+                len(regions),
+            )
 
         logger.info(
             "CCTV rows prepared from Raw "
@@ -533,6 +738,66 @@ class SafetyPipeline:
         )
 
         return rows
+
+    @classmethod
+    def _load_region_areas(
+        cls,
+        db: Session,
+    ) -> dict[str, float]:
+
+        rows = (
+            db.query(
+                CleanedDatasetValue.region_code,
+                CleanedDatasetValue.metric_value,
+            )
+            .filter(
+                CleanedDatasetValue.dataset_code
+                == cls.AREA_DATASET_CODE,
+                CleanedDatasetValue.metric_key
+                == cls.AREA_METRIC_KEY,
+                CleanedDatasetValue.data_version
+                == cls.AREA_DATA_VERSION,
+            )
+            .all()
+        )
+
+        region_areas: dict[str, float] = {}
+
+        for row in rows:
+
+            region_code = str(
+                row.region_code
+            ).strip()
+
+            if not region_code:
+                continue
+
+            try:
+                area = float(
+                    row.metric_value
+                )
+            except (
+                TypeError,
+                ValueError,
+            ):
+                continue
+
+            if area <= 0:
+                continue
+
+            region_areas[
+                region_code
+            ] = area
+
+        logger.info(
+            "Safety area data loaded "
+            "(regions=%s data_version=%s)",
+            len(region_areas),
+            cls.AREA_DATA_VERSION,
+        )
+
+        return region_areas
+    
     # ==================================================
     # Mapping + Aggregation + Cleaned
     # ==================================================
@@ -552,6 +817,14 @@ class SafetyPipeline:
             len(rows),
         )
 
+        region_areas = (
+            cls._load_region_areas(
+                db=db,
+            )
+            if metric_name == "CCTV"
+            else {}
+        )
+
         mapped_count = 0
         failed_count = 0
 
@@ -560,12 +833,19 @@ class SafetyPipeline:
         for row in rows:
 
             if metric_name == "CCTV":
-                region_code = row["admin_code"]
+
+                region_code = row[
+                    "admin_code"
+                ]
+
             else:
+
                 region_code = (
                     RegionMapper.find_region_code_by_legal_dong_code(
                         db=db,
-                        legal_dong_code=row["admin_code"],
+                        legal_dong_code=row[
+                            "admin_code"
+                        ],
                     )
                 )
 
@@ -640,6 +920,35 @@ class SafetyPipeline:
 
             if not metrics:
                 continue
+
+            if metric_name == "CCTV":
+
+                area = region_areas.get(
+                    region.region_code
+                )
+
+                cctv_count = float(
+                    metrics.get(
+                        MetricKey.CCTV_COUNT,
+                        0.0,
+                    )
+                )
+
+                if area is not None and area > 0:
+
+                    metrics[
+                        MetricKey.CCTV_COUNT_PER_AREA
+                    ] = (
+                        cctv_count / area
+                    )
+
+                else:
+
+                    logger.warning(
+                        "CCTV area missing "
+                        "(region_code=%s)",
+                        region.region_code,
+                    )
 
             SafetyCleanedDatasetService.save_region_metrics(
                 db=db,

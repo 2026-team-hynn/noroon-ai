@@ -12,3 +12,5 @@ class DatasetCode:
     LIVING = "living"
 
     TRAFFIC = "traffic"
+
+    AREA = "area"

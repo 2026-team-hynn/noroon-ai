@@ -58,6 +58,16 @@ DATASETS = [
         refresh_cycle="yearly",
     ),
 
+    DatasetCatalog(
+        dataset_code="area",
+        dataset_name="법정동 추정면적",
+        category_key="area",
+        source_org="Seoul Open Data",
+        source_type="csv",
+        origin_unit="km2",
+        refresh_cycle="yearly",
+    ),
+
 ]
 
 

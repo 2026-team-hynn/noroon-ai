@@ -6,17 +6,16 @@ from app.repositories.dataset_repository import (
 from app.core.constants.dataset import (
     DatasetCode,
 )
-
 from app.core.constants.aggregation import (
     AggregationMethod,
 )
-
 from app.core.constants.normalization import (
     NormalizationMethod,
 )
 from app.core.config import (
     settings,
 )
+
 
 class CommercialCleanedDatasetService:
 
@@ -48,10 +47,13 @@ class CommercialCleanedDatasetService:
         cls,
         db: Session,
         region_code: str,
-        metrics: dict[str, int],
+        metrics: dict[str, float],
     ) -> None:
 
-        for metric_key, metric_value in metrics.items():
+        for (
+            metric_key,
+            metric_value,
+        ) in metrics.items():
 
             cls.save_metric(
                 db=db,
