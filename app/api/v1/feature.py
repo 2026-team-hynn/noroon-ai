@@ -69,9 +69,9 @@ def get_region_features(
         region_code=region.region_code,
         region_name=region.region_name,
         data_version=feature.feature_version,
-        housing_score=feature.housing_score,
         noise_score=feature.noise_score,
         safety_score=feature.safety_score,
-        convenience_score=feature.convenience_score,
+        commercial_score=feature.commercial_score,
+        living_score=feature.living_score,
         base_score=feature.base_score,
     )

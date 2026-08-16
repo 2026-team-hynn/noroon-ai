@@ -30,10 +30,6 @@ class FeatureRepository:
             )
             db.add(entity)
 
-        entity.housing_score = feature[
-            "housing_score"
-        ]
-
         entity.noise_score = feature[
             "noise_score"
         ]
@@ -42,8 +38,12 @@ class FeatureRepository:
             "safety_score"
         ]
 
-        entity.convenience_score = feature[
-            "convenience_score"
+        entity.commercial_score = feature[
+            "commercial_score"
+        ]
+
+        entity.living_score = feature[
+            "living_score"
         ]
 
         entity.base_score = feature[

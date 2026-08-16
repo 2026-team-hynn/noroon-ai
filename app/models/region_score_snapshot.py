@@ -45,11 +45,6 @@ class RegionScoreSnapshot(Base):
         nullable=False,
     )
 
-    housing_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
-
     noise_score = Column(
         Numeric(5, 2),
         nullable=False,
@@ -60,7 +55,12 @@ class RegionScoreSnapshot(Base):
         nullable=False,
     )
 
-    convenience_score = Column(
+    commercial_score = Column(
+        Numeric(5, 2),
+        nullable=False,
+    )
+
+    living_score = Column(
         Numeric(5, 2),
         nullable=False,
     )

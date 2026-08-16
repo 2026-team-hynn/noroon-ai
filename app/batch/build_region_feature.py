@@ -2,7 +2,7 @@ from app.core.database import SessionLocal
 from app.services.feature_service import FeatureService
 
 
-DATA_VERSION = "2026-06"
+DATA_VERSION = "2025"
 
 
 def main():

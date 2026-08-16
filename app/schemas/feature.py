@@ -6,9 +6,9 @@ class FeatureResponse(BaseModel):
     region_name: str
     data_version: str
 
-    housing_score: float
     noise_score: float
     safety_score: float
-    convenience_score: float
+    commercial_score: float
+    living_score: float
 
     base_score: float
