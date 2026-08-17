@@ -1,364 +1,440 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.models.raw_dataset_value import RawDatasetValue
+from app.models.raw_dataset_value import (
+    RawDatasetValue,
+)
 
 
 class RawDatasetRepository:
 
+    model = RawDatasetValue
+
     @staticmethod
-    def count_by_dataset_and_date(
+    def create(
         db: Session,
         dataset_code: str,
+        source_region_code: str | None,
+        source_region_name: str | None,
+        region_code: str | None,
         metric_key: str,
-        collected_date: str,
-    ) -> int:
-        rows = (
+        metric_value: float | None,
+        data_version: str | None,
+        extra_payload: dict | None,
+        collected_at: datetime | None,
+    ) -> RawDatasetValue:
+
+        entity = RawDatasetValue(
+            dataset_code=dataset_code,
+            source_region_code=source_region_code,
+            source_region_name=source_region_name,
+            region_code=region_code,
+            metric_key=metric_key,
+            metric_value=metric_value,
+            data_version=data_version,
+            extra_payload=extra_payload,
+            collected_at=collected_at,
+        )
+
+        db.add(entity)
+        db.flush()
+
+        return entity
+
+    @staticmethod
+    def find_by_dataset_and_version(
+        db: Session,
+        dataset_code: str,
+        data_version: str,
+    ) -> list[RawDatasetValue]:
+
+        return (
             db.query(RawDatasetValue)
             .filter(
-                RawDatasetValue.dataset_code == dataset_code,
-                RawDatasetValue.metric_key == metric_key,
+                RawDatasetValue.dataset_code
+                == dataset_code,
+                RawDatasetValue.data_version
+                == data_version,
             )
             .all()
         )
 
-        source_region_codes = set()
+    @staticmethod
+    def find_housing_by_deal_ymd(
+        db: Session,
+        deal_ymd: str,
+    ) -> list[RawDatasetValue]:
+
+        rows = (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code
+                == "housing",
+            )
+            .all()
+        )
+
+        result = []
 
         for row in rows:
-            if not row.extra_payload:
-                continue
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
+
+            if payload.get(
+                "deal_ymd"
+            ) == deal_ymd:
+
+                result.append(row)
+
+        return result
+
+    @staticmethod
+    def find_housing_by_deal_ymds(
+        db: Session,
+        deal_ymds: tuple[str, ...],
+    ) -> list[RawDatasetValue]:
+
+        rows = (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code
+                == "housing",
+            )
+            .all()
+        )
+
+        target_ymds = set(
+            deal_ymds
+        )
+
+        result = []
+
+        for row in rows:
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
+
+            deal_ymd = payload.get(
+                "deal_ymd"
+            )
+
+            if deal_ymd in target_ymds:
+
+                result.append(row)
+
+        return result
+
+    @staticmethod
+    def delete(
+        db: Session,
+        entity: RawDatasetValue,
+    ) -> None:
+
+        db.delete(entity)
+
+    @staticmethod
+    def find_housing_values_by_region(
+        db: Session,
+        region_code: str,
+        housing_type: str,
+        data_version: str,
+    ) -> list[float]:
+
+        rows = (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code
+                == "housing",
+                RawDatasetValue.region_code
+                == region_code,
+                RawDatasetValue.metric_key
+                == "housing_monthly_cost",
+                RawDatasetValue.data_version
+                == data_version,
+            )
+            .all()
+        )
+
+        values = []
+
+        for row in rows:
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
 
             if (
-                str(
-                    row.extra_payload.get("CRTR_DD", "")
-                ).strip()
-                != collected_date
+                payload.get("housing_type")
+                == housing_type
             ):
-                continue
 
-            source_region_code = str(
-                row.source_region_code or ""
-            ).strip()
+                if row.metric_value is not None:
 
-            if len(source_region_code) != 8:
-                continue
-
-            source_region_codes.add(
-                source_region_code
-            )
-
-        return len(source_region_codes)
-
-    @staticmethod
-    def save_raw(
-        db: Session,
-        dataset_code: str,
-        source_region_code: str,
-        metric_key: str,
-        metric_value: float | None,
-        extra_payload: dict,
-        collected_at: datetime,
-    ) -> None:
-        existing_rows = (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == dataset_code,
-                RawDatasetValue.source_region_code
-                == source_region_code,
-                RawDatasetValue.metric_key
-                == metric_key,
-            )
-            .all()
-        )
-
-        payload_date = str(
-            extra_payload.get("CRTR_DD", "")
-        ).strip()
-
-        for row in existing_rows:
-            existing_payload = (
-                row.extra_payload or {}
-            )
-
-            existing_date = str(
-                existing_payload.get("CRTR_DD", "")
-            ).strip()
-
-            if existing_date == payload_date:
-                row.metric_value = metric_value
-                row.extra_payload = extra_payload
-                row.collected_at = collected_at
-                return
-
-        db.add(
-            RawDatasetValue(
-                dataset_code=dataset_code,
-                source_region_code=source_region_code,
-                metric_key=metric_key,
-                metric_value=metric_value,
-                extra_payload=extra_payload,
-                collected_at=collected_at,
-            )
-        )
-
-    @staticmethod
-    def find_by_dataset_and_date(
-        db: Session,
-        dataset_code: str,
-        metric_key: str,
-        collected_date: str,
-    ) -> list[RawDatasetValue]:
-        rows = (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == dataset_code,
-                RawDatasetValue.metric_key
-                == metric_key,
-            )
-            .all()
-        )
-
-        return [
-            row
-            for row in rows
-            if (
-                row.extra_payload
-                and str(
-                    row.extra_payload.get(
-                        "CRTR_DD",
-                        "",
+                    values.append(
+                        float(
+                            row.metric_value
+                        )
                     )
-                ).strip()
-                == collected_date
-            )
-        ]
 
-    # --------------------------------------------------
-    # 기간 기반 Raw Cache
-    # --------------------------------------------------
+        return values
 
     @staticmethod
-    def count_by_dataset_and_period(
+    def find_housing_values_seoul(
         db: Session,
-        dataset_code: str,
-        metric_key: str,
-        period_key: str,
-        period_value: str,
-    ) -> int:
+        housing_type: str,
+        data_version: str,
+    ) -> list[float]:
+
         rows = (
             db.query(RawDatasetValue)
             .filter(
                 RawDatasetValue.dataset_code
-                == dataset_code,
+                == "housing",
                 RawDatasetValue.metric_key
-                == metric_key,
+                == "housing_monthly_cost",
+                RawDatasetValue.data_version
+                == data_version,
             )
             .all()
         )
 
-        source_region_codes = set()
+        values = []
 
         for row in rows:
-            payload = row.extra_payload or {}
 
-            value = str(
-                payload.get(period_key, "")
-            ).strip()
+            payload = (
+                row.extra_payload
+                or {}
+            )
 
-            if value != str(period_value).strip():
-                continue
+            if (
+                payload.get("housing_type")
+                == housing_type
+            ):
 
-            source_region_code = str(
-                row.source_region_code or ""
-            ).strip()
+                if row.metric_value is not None:
 
-            if source_region_code:
-                source_region_codes.add(
-                    source_region_code
-                )
+                    values.append(
+                        float(
+                            row.metric_value
+                        )
+                    )
 
-        return len(source_region_codes)
+        return values
 
     @staticmethod
-    def find_by_dataset_and_period(
+    def find_housing_values_by_region_deal_ymds(
         db: Session,
-        dataset_code: str,
-        metric_key: str,
-        period_key: str,
-        period_value: str,
-    ) -> list[RawDatasetValue]:
+        region_code: str,
+        housing_type: str,
+        deal_ymds: tuple[str, ...],
+    ) -> list[float]:
+
         rows = (
             db.query(RawDatasetValue)
             .filter(
                 RawDatasetValue.dataset_code
-                == dataset_code,
+                == "housing",
+                RawDatasetValue.region_code
+                == region_code,
                 RawDatasetValue.metric_key
-                == metric_key,
+                == "housing_monthly_cost",
             )
             .all()
         )
 
-        target_period = str(
-            period_value
-        ).strip()
+        target_ymds = set(
+            deal_ymds
+        )
 
-        return [
-            row
-            for row in rows
-            if (
+        values = []
+
+        for row in rows:
+
+            payload = (
                 row.extra_payload
-                and str(
-                    row.extra_payload.get(
-                        period_key,
-                        "",
-                    )
-                ).strip()
-                == target_period
-            )
-        ]
-
-    @staticmethod
-    def save_raw_with_period(
-        db: Session,
-        dataset_code: str,
-        source_region_code: str,
-        metric_key: str,
-        metric_value: float | None,
-        extra_payload: dict,
-        period_key: str,
-        period_value: str,
-        collected_at: datetime,
-    ) -> None:
-        existing_rows = (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == dataset_code,
-                RawDatasetValue.source_region_code
-                == source_region_code,
-                RawDatasetValue.metric_key
-                == metric_key,
-            )
-            .all()
-        )
-
-        target_period = str(
-            period_value
-        ).strip()
-
-        for row in existing_rows:
-            existing_payload = (
-                row.extra_payload or {}
+                or {}
             )
 
-            existing_period = str(
-                existing_payload.get(
-                    period_key,
-                    "",
-                )
-            ).strip()
-
-            if existing_period != target_period:
+            if payload.get(
+                "housing_type"
+            ) != housing_type:
                 continue
 
-            row.metric_value = metric_value
-            row.extra_payload = extra_payload
-            row.collected_at = collected_at
+            if payload.get(
+                "deal_ymd"
+            ) not in target_ymds:
+                continue
 
-            return
+            if row.metric_value is not None:
 
-        db.add(
-            RawDatasetValue(
-                dataset_code=dataset_code,
-                source_region_code=source_region_code,
-                metric_key=metric_key,
-                metric_value=metric_value,
-                extra_payload=extra_payload,
-                collected_at=collected_at,
-            )
-        )
+                values.append(
+                    float(
+                        row.metric_value
+                    )
+                )
+
+        return values
 
     @staticmethod
-    def count_by_dataset_and_metric(
+    def find_housing_values_seoul_deal_ymds(
         db: Session,
-        dataset_code: str,
-        metric_key: str,
-    ) -> int:
-        return (
+        housing_type: str,
+        deal_ymds: tuple[str, ...],
+    ) -> list[float]:
+
+        rows = (
             db.query(RawDatasetValue)
             .filter(
                 RawDatasetValue.dataset_code
-                == dataset_code,
+                == "housing",
                 RawDatasetValue.metric_key
-                == metric_key,
-            )
-            .count()
-        )
-
-    @staticmethod
-    def find_by_dataset_and_metric(
-        db: Session,
-        dataset_code: str,
-        metric_key: str,
-    ) -> list[RawDatasetValue]:
-        return (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == dataset_code,
-                RawDatasetValue.metric_key
-                == metric_key,
+                == "housing_monthly_cost",
             )
             .all()
         )
 
+        target_ymds = set(
+            deal_ymds
+        )
+
+        values = []
+
+        for row in rows:
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
+
+            if payload.get(
+                "housing_type"
+            ) != housing_type:
+                continue
+
+            if payload.get(
+                "deal_ymd"
+            ) not in target_ymds:
+                continue
+
+            if row.metric_value is not None:
+
+                values.append(
+                    float(
+                        row.metric_value
+                    )
+                )
+
+        return values
+    
     @staticmethod
-    def get_latest_collected_at(
+    def find_housing_values_by_region_deal_ymds(
         db: Session,
-        dataset_code: str,
-        metric_key: str,
-    ) -> datetime | None:
-        row = (
+        region_code: str,
+        housing_type: str,
+        deal_ymds: tuple[str, ...],
+    ) -> list[float]:
+
+        rows = (
             db.query(RawDatasetValue)
             .filter(
                 RawDatasetValue.dataset_code
-                == dataset_code,
+                == "housing",
+                RawDatasetValue.region_code
+                == region_code,
                 RawDatasetValue.metric_key
-                == metric_key,
+                == "housing_monthly_cost",
             )
-            .order_by(
-                RawDatasetValue.collected_at.desc()
-            )
-            .first()
+            .all()
         )
 
-        if row is None:
-            return None
+        target_ymds = set(
+            deal_ymds
+        )
 
-        return row.collected_at
+        values = []
+
+        for row in rows:
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
+
+            if payload.get(
+                "housing_type"
+            ) != housing_type:
+                continue
+
+            if payload.get(
+                "deal_ymd"
+            ) not in target_ymds:
+                continue
+
+            if row.metric_value is not None:
+
+                values.append(
+                    float(
+                        row.metric_value
+                    )
+                )
+
+        return values
 
     @staticmethod
-    def is_fresh(
+    def find_housing_values_seoul_deal_ymds(
         db: Session,
-        dataset_code: str,
-        metric_key: str,
-        refresh_days: int,
-    ) -> bool:
-        latest_collected_at = (
-            RawDatasetRepository.get_latest_collected_at(
-                db=db,
-                dataset_code=dataset_code,
-                metric_key=metric_key,
+        housing_type: str,
+        deal_ymds: tuple[str, ...],
+    ) -> list[float]:
+
+        rows = (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code
+                == "housing",
+                RawDatasetValue.metric_key
+                == "housing_monthly_cost",
             )
+            .all()
         )
 
-        if latest_collected_at is None:
-            return False
+        target_ymds = set(
+            deal_ymds
+        )
 
-        return (
-            datetime.now()
-            - latest_collected_at
-        ) < timedelta(days=refresh_days)
+        values = []
+
+        for row in rows:
+
+            payload = (
+                row.extra_payload
+                or {}
+            )
+
+            if payload.get(
+                "housing_type"
+            ) != housing_type:
+                continue
+
+            if payload.get(
+                "deal_ymd"
+            ) not in target_ymds:
+                continue
+
+            if row.metric_value is not None:
+
+                values.append(
+                    float(
+                        row.metric_value
+                    )
+                )
+
+        return values

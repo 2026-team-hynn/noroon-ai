@@ -49,3 +49,27 @@ class DatasetRepository:
         )
         
         db.flush()
+
+    @staticmethod
+    def delete_metrics_by_dataset_and_version(
+        db: Session,
+        dataset_code: str,
+        data_version: str,
+    ) -> int:
+
+        deleted_count = (
+            db.query(CleanedDatasetValue)
+            .filter(
+                CleanedDatasetValue.dataset_code
+                == dataset_code,
+                CleanedDatasetValue.data_version
+                == data_version,
+            )
+            .delete(
+                synchronize_session=False
+            )
+        )
+
+        db.flush()
+
+        return deleted_count

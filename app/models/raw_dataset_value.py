@@ -57,6 +57,11 @@ class RawDatasetValue(Base):
         nullable=True,
     )
 
+    data_version = Column(
+        String(30),
+        nullable=True,
+    )
+
     extra_payload = Column(
         JSON,
         nullable=True,

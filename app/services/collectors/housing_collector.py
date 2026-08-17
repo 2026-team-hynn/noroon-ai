@@ -10,6 +10,7 @@ from app.core.constants.housing import (
     HousingType,
 )
 
+
 logger = get_logger(__name__)
 
 
@@ -112,6 +113,10 @@ class HousingCollector:
                         "dealYear",
                         default="",
                     ),
+                    "deal_month": item.findtext(
+                        "dealMonth",
+                        default="",
+                    ),
                 }
             )
 
@@ -120,7 +125,7 @@ class HousingCollector:
             housing_type,
             len(results),
         )
-            
+
         return results
 
     @staticmethod

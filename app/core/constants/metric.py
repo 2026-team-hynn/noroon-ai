@@ -5,6 +5,7 @@ class MetricKey:
     ROWHOUSE_MODE = "rowhouse_mode"
     APARTMENT_MODE = "apartment_mode"
     HOUSING_COST = "housing_cost"
+    HOUSING_MONTHLY_COST = "housing_monthly_cost"
 
     # Noise
     NOISE_COMPLAINT_COUNT = "noise_complaint_count"
