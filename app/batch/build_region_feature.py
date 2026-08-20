@@ -2,7 +2,7 @@ from app.core.database import SessionLocal
 from app.services.feature_service import FeatureService
 
 
-DATA_VERSION = "2025"
+FEATURE_VERSION = "2026.08"
 
 
 def main():
@@ -13,11 +13,13 @@ def main():
 
         saved_count = service.build(
             db=db,
-            data_version=DATA_VERSION,
+            feature_version=FEATURE_VERSION,
         )
 
         print("===== region feature =====")
-        print(f"saved_feature_count={saved_count}")
+        print(
+            f"saved_feature_count={saved_count}"
+        )
         print("==========================")
 
     finally:

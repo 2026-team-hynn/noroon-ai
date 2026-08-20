@@ -49,12 +49,16 @@ class ScoreSnapshotRepository:
             "safety_score"
         ]
 
-        entity.commercial_score = snapshot[
-            "commercial_score"
+        entity.convenience_score = snapshot[
+            "convenience_score"
         ]
 
-        entity.living_score = snapshot[
-            "living_score"
+        entity.education_score = snapshot[
+            "education_score"
+        ]
+
+        entity.traffic_score = snapshot[
+            "traffic_score"
         ]
 
         entity.base_score = snapshot[

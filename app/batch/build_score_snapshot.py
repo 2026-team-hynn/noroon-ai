@@ -4,7 +4,7 @@ from app.services.score_snapshot_service import (
 )
 
 
-FEATURE_VERSION = "2025"
+FEATURE_VERSION = "2026.08"
 MODEL_VERSION = "basic-v1"
 
 

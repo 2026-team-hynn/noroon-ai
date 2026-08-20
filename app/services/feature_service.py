@@ -13,19 +13,18 @@ class FeatureService:
     def build(
         self,
         db: Session,
-        data_version: str,
+        feature_version: str,
     ) -> int:
 
         features = self.builder.build(
             db=db,
-            data_version=data_version,
         )
 
         for feature in features:
             self.repository.upsert(
                 db=db,
                 feature=feature,
-                data_version=data_version,
+                feature_version=feature_version,
             )
 
         db.commit()

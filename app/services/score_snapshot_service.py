@@ -43,11 +43,14 @@ class ScoreSnapshotService:
                 "safety_score": (
                     feature.safety_score
                 ),
-                "commercial_score": (
-                    feature.commercial_score
+                "convenience_score": (
+                    feature.convenience_score
                 ),
-                "living_score": (
-                    feature.living_score
+                "education_score": (
+                    feature.education_score
+                ),
+                "traffic_score": (
+                    feature.traffic_score
                 ),
                 "base_score": (
                     feature.base_score

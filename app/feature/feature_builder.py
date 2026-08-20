@@ -18,18 +18,28 @@ class FeatureBuilder:
     Basic Score 대상:
         - Noise
         - Safety
-        - Commercial
-        - Living
+        - Convenience
+        - Education
+        - Traffic
 
     제외:
         - Housing
         - Population
 
     Score 계산 원칙:
+        - 각 Metric은 자신의 최신 data_version을 사용한다.
         - per_area metric이 존재하는 경우 per_area 사용
         - 각 metric score는 0~100
-        - Category Score는 해당 metric score의 평균
-        - Base Score는 4개 Category Score의 평균
+        - Category Score는 해당 Category의 Metric Score 평균
+        - Base Score는 5개 Category Score의 평균
+
+    Version 정책:
+        - cleaned_dataset_value.data_version:
+          원본 데이터셋의 실제 버전
+
+        - RegionFeature.feature_version:
+          여러 데이터셋을 조합해 생성한
+          Feature Snapshot 버전
     """
 
     def __init__(self):
@@ -38,16 +48,11 @@ class FeatureBuilder:
     def build(
         self,
         db: Session,
-        data_version: str,
     ) -> list[dict]:
 
         region_codes = (
             db.query(
                 CleanedDatasetValue.region_code
-            )
-            .filter(
-                CleanedDatasetValue.data_version
-                == data_version,
             )
             .distinct()
             .all()
@@ -63,7 +68,6 @@ class FeatureBuilder:
                 self._calculate_noise_score(
                     db=db,
                     region_code=region_code,
-                    data_version=data_version,
                 )
             )
 
@@ -71,23 +75,27 @@ class FeatureBuilder:
                 self._calculate_safety_score(
                     db=db,
                     region_code=region_code,
-                    data_version=data_version,
                 )
             )
 
-            commercial_score = (
-                self._calculate_commercial_score(
+            convenience_score = (
+                self._calculate_convenience_score(
                     db=db,
                     region_code=region_code,
-                    data_version=data_version,
                 )
             )
 
-            living_score = (
-                self._calculate_living_score(
+            education_score = (
+                self._calculate_education_score(
                     db=db,
                     region_code=region_code,
-                    data_version=data_version,
+                )
+            )
+
+            traffic_score = (
+                self._calculate_traffic_score(
+                    db=db,
+                    region_code=region_code,
                 )
             )
 
@@ -95,8 +103,9 @@ class FeatureBuilder:
                 self._calculate_base_score(
                     noise_score=noise_score,
                     safety_score=safety_score,
-                    commercial_score=commercial_score,
-                    living_score=living_score,
+                    convenience_score=convenience_score,
+                    education_score=education_score,
+                    traffic_score=traffic_score,
                 )
             )
 
@@ -105,8 +114,11 @@ class FeatureBuilder:
                     "region_code": region_code,
                     "noise_score": noise_score,
                     "safety_score": safety_score,
-                    "commercial_score": commercial_score,
-                    "living_score": living_score,
+                    "convenience_score": (
+                        convenience_score
+                    ),
+                    "education_score": education_score,
+                    "traffic_score": traffic_score,
                     "base_score": base_score,
                 }
             )
@@ -121,7 +133,6 @@ class FeatureBuilder:
         self,
         db: Session,
         region_code: str,
-        data_version: str,
     ) -> Decimal:
 
         metrics = [
@@ -132,7 +143,6 @@ class FeatureBuilder:
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            data_version=data_version,
             metric_keys=metrics,
         )
 
@@ -144,7 +154,6 @@ class FeatureBuilder:
         self,
         db: Session,
         region_code: str,
-        data_version: str,
     ) -> Decimal:
 
         metrics = [
@@ -155,19 +164,17 @@ class FeatureBuilder:
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            data_version=data_version,
             metric_keys=metrics,
         )
 
     # ==================================================
-    # Commercial
+    # Convenience
     # ==================================================
 
-    def _calculate_commercial_score(
+    def _calculate_convenience_score(
         self,
         db: Session,
         region_code: str,
-        data_version: str,
     ) -> Decimal:
 
         metrics = [
@@ -180,25 +187,42 @@ class FeatureBuilder:
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            data_version=data_version,
             metric_keys=metrics,
         )
 
     # ==================================================
-    # Living
+    # Education
     # ==================================================
 
-    def _calculate_living_score(
+    def _calculate_education_score(
         self,
         db: Session,
         region_code: str,
-        data_version: str,
     ) -> Decimal:
 
         metrics = [
             MetricKey.ELEMENTARY_SCHOOL_COUNT,
             MetricKey.MIDDLE_SCHOOL_COUNT,
             MetricKey.HIGH_SCHOOL_COUNT,
+        ]
+
+        return self._calculate_category_score(
+            db=db,
+            region_code=region_code,
+            metric_keys=metrics,
+        )
+
+    # ==================================================
+    # Traffic
+    # ==================================================
+
+    def _calculate_traffic_score(
+        self,
+        db: Session,
+        region_code: str,
+    ) -> Decimal:
+
+        metrics = [
             MetricKey.BUS_MORNING_PASSENGER,
             MetricKey.BUS_EVENING_PASSENGER,
         ]
@@ -206,7 +230,6 @@ class FeatureBuilder:
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            data_version=data_version,
             metric_keys=metrics,
         )
 
@@ -218,8 +241,7 @@ class FeatureBuilder:
         self,
         db: Session,
         region_code: str,
-        data_version: str,
-        metric_keys: list[MetricKey],
+        metric_keys: list[str],
     ) -> Decimal:
 
         scores: list[Decimal] = []
@@ -235,8 +257,9 @@ class FeatureBuilder:
                     == region_code,
                     CleanedDatasetValue.metric_key
                     == metric_key,
-                    CleanedDatasetValue.data_version
-                    == data_version,
+                )
+                .order_by(
+                    CleanedDatasetValue.data_version.desc()
                 )
                 .first()
             )
@@ -251,7 +274,6 @@ class FeatureBuilder:
                 self._get_metric_score(
                     db=db,
                     item=item,
-                    data_version=data_version,
                 )
             )
 
@@ -275,7 +297,6 @@ class FeatureBuilder:
         self,
         db: Session,
         item: CleanedDatasetValue,
-        data_version: str,
     ) -> Decimal:
 
         min_value, max_value = (
@@ -291,7 +312,7 @@ class FeatureBuilder:
                 CleanedDatasetValue.metric_key
                 == item.metric_key,
                 CleanedDatasetValue.data_version
-                == data_version,
+                == item.data_version,
             )
             .one()
         )
@@ -311,15 +332,17 @@ class FeatureBuilder:
         self,
         noise_score: Decimal,
         safety_score: Decimal,
-        commercial_score: Decimal,
-        living_score: Decimal,
+        convenience_score: Decimal,
+        education_score: Decimal,
+        traffic_score: Decimal,
     ) -> Decimal:
 
         scores = [
             noise_score,
             safety_score,
-            commercial_score,
-            living_score,
+            convenience_score,
+            education_score,
+            traffic_score,
         ]
 
         score = (

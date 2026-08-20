@@ -13,7 +13,7 @@ class MetricKey:
         "noise_construction_site_count"
     )
 
-    # Commercial
+    # Convenience
     RESTAURANT_COUNT = "restaurant_count"
     CONVENIENCE_FACILITY_COUNT = (
         "convenience_facility_count"
@@ -33,16 +33,17 @@ class MetricKey:
         "cctv_count"
     )
 
-    #Living
+    # Education
     HIGH_SCHOOL_COUNT = "highschool_count"
     MIDDLE_SCHOOL_COUNT = "middle_school_count"
     ELEMENTARY_SCHOOL_COUNT = "elementary_school_count"
 
+
+    # Traffic
     BUS_MORNING_PASSENGER = "bus_morning_passenger"
     BUS_EVENING_PASSENGER = "bus_evening_passenger"
 
     # Population
-
     POPULATION_TOTAL = "population_total"
     POPULATION_MALE = "population_male"
     POPULATION_FEMALE = "population_female"

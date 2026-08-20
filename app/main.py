@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 
 from app.api.v1.feature import router as feature_router
-from app.api.v1.recommend import router as recommend_router
 from app.core.config import settings
 
 
@@ -15,11 +14,6 @@ app = FastAPI(
 
 app.include_router(
     feature_router,
-    prefix="/api/v1",
-)
-
-app.include_router(
-    recommend_router,
     prefix="/api/v1",
 )
 

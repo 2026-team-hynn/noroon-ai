@@ -9,7 +9,7 @@ class FeatureRepository:
         self,
         db: Session,
         feature: dict,
-        data_version: str,
+        feature_version: str,
     ) -> RegionFeature:
 
         entity = (
@@ -18,16 +18,19 @@ class FeatureRepository:
                 RegionFeature.region_code
                 == feature["region_code"],
                 RegionFeature.feature_version
-                == data_version,
+                == feature_version,
             )
             .first()
         )
 
         if entity is None:
             entity = RegionFeature(
-                region_code=feature["region_code"],
-                feature_version=data_version,
+                region_code=feature[
+                    "region_code"
+                ],
+                feature_version=feature_version,
             )
+
             db.add(entity)
 
         entity.noise_score = feature[
@@ -38,12 +41,16 @@ class FeatureRepository:
             "safety_score"
         ]
 
-        entity.commercial_score = feature[
-            "commercial_score"
+        entity.convenience_score = feature[
+            "convenience_score"
         ]
 
-        entity.living_score = feature[
-            "living_score"
+        entity.education_score = feature[
+            "education_score"
+        ]
+
+        entity.traffic_score = feature[
+            "traffic_score"
         ]
 
         entity.base_score = feature[
