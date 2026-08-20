@@ -17,16 +17,21 @@ class RegionScoreSnapshot(Base):
     __table_args__ = (
         UniqueConstraint(
             "region_code",
-            "score_version",
-            name="uq_region_score_snapshot",
+            "feature_version",
+            "model_version",
+            name="uq_score_snapshot",
         ),
         Index(
             "idx_snapshot_region",
             "region_code",
         ),
         Index(
-            "idx_snapshot_version",
-            "score_version",
+            "idx_snapshot_feature_version",
+            "feature_version",
+        ),
+        Index(
+            "idx_snapshot_model_version",
+            "model_version",
         ),
     )
 
@@ -45,10 +50,9 @@ class RegionScoreSnapshot(Base):
         nullable=False,
     )
 
-    housing_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
+    # ==================================================
+    # Feature Scores
+    # ==================================================
 
     noise_score = Column(
         Numeric(5, 2),
@@ -65,22 +69,31 @@ class RegionScoreSnapshot(Base):
         nullable=False,
     )
 
+    education_score = Column(
+        Numeric(5, 2),
+        nullable=False,
+    )
+
     traffic_score = Column(
         Numeric(5, 2),
         nullable=False,
     )
 
-    population_score = Column(
+    # ==================================================
+    # Overall Score
+    # ==================================================
+
+    base_score = Column(
         Numeric(5, 2),
         nullable=False,
     )
 
-    total_score = Column(
-        Numeric(5, 2),
+    feature_version = Column(
+        String(30),
         nullable=False,
     )
 
-    score_version = Column(
+    model_version = Column(
         String(30),
         nullable=False,
     )

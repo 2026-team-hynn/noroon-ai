@@ -48,17 +48,34 @@ DATASETS = [
         origin_unit="ratio",
         refresh_cycle="monthly",
     ),
+    DatasetCatalog(
+        dataset_code="living",
+        dataset_name="생활",
+        category_key="living",
+        source_org="MOIS / Seoul Open Data",
+        source_type="open_api",
+        origin_unit="count",
+        refresh_cycle="yearly",
+    ),
+
+    DatasetCatalog(
+        dataset_code="area",
+        dataset_name="법정동 추정면적",
+        category_key="area",
+        source_org="Seoul Open Data",
+        source_type="csv",
+        origin_unit="km2",
+        refresh_cycle="yearly",
+    ),
+
 ]
 
 
 def main():
-
     db = SessionLocal()
 
     try:
-
         for dataset in DATASETS:
-
             exists = (
                 db.query(DatasetCatalog)
                 .filter(
@@ -69,11 +86,9 @@ def main():
             )
 
             if exists:
-
                 print(
                     f"SKIP : {dataset.dataset_code}"
                 )
-
                 continue
 
             db.add(dataset)
@@ -89,7 +104,6 @@ def main():
         )
 
     finally:
-
         db.close()
 
 

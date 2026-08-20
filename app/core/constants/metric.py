@@ -5,6 +5,7 @@ class MetricKey:
     ROWHOUSE_MODE = "rowhouse_mode"
     APARTMENT_MODE = "apartment_mode"
     HOUSING_COST = "housing_cost"
+    HOUSING_MONTHLY_COST = "housing_monthly_cost"
 
     # Noise
     NOISE_COMPLAINT_COUNT = "noise_complaint_count"
@@ -12,7 +13,7 @@ class MetricKey:
         "noise_construction_site_count"
     )
 
-    # Commercial
+    # Convenience
     RESTAURANT_COUNT = "restaurant_count"
     CONVENIENCE_FACILITY_COUNT = (
         "convenience_facility_count"
@@ -32,10 +33,50 @@ class MetricKey:
         "cctv_count"
     )
 
-    #Living
+    # Education
     HIGH_SCHOOL_COUNT = "highschool_count"
     MIDDLE_SCHOOL_COUNT = "middle_school_count"
     ELEMENTARY_SCHOOL_COUNT = "elementary_school_count"
 
+
+    # Traffic
     BUS_MORNING_PASSENGER = "bus_morning_passenger"
     BUS_EVENING_PASSENGER = "bus_evening_passenger"
+
+    # Population
+    POPULATION_TOTAL = "population_total"
+    POPULATION_MALE = "population_male"
+    POPULATION_FEMALE = "population_female"
+
+    POPULATION_AGE_00_09 = "population_age_00_09"
+    POPULATION_AGE_10_19 = "population_age_10_19"
+    POPULATION_AGE_20_29 = "population_age_20_29"
+    POPULATION_AGE_30_39 = "population_age_30_39"
+    POPULATION_AGE_40_49 = "population_age_40_49"
+    POPULATION_AGE_50_59 = "population_age_50_59"
+    POPULATION_AGE_60_69 = "population_age_60_69"
+    POPULATION_AGE_70_79 = "population_age_70_79"
+    POPULATION_AGE_80_89 = "population_age_80_89"
+    POPULATION_AGE_90_99 = "population_age_90_99"
+    POPULATION_AGE_100_PLUS = "population_age_100_plus"
+
+    # Area
+    ESTIMATED_LEGAL_DONG_AREA = "estimated_legal_dong_area"
+
+    CCTV_COUNT_PER_AREA = "cctv_count_per_area"
+
+    RESTAURANT_COUNT_PER_AREA = (
+        "restaurant_count_per_area"
+    )
+
+    CONVENIENCE_FACILITY_COUNT_PER_AREA = (
+        "convenience_facility_count_per_area"
+    )
+
+    MEDICAL_FACILITY_COUNT_PER_AREA = (
+        "medical_facility_count_per_area"
+    )
+
+    EDUCATION_LEISURE_FACILITY_COUNT_PER_AREA = (
+        "education_leisure_facility_count_per_area"
+    )

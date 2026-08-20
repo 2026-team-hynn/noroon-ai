@@ -82,12 +82,11 @@ class CommercialCollector:
                 )
             
             logger.info(
-                "%s [%s/%s] rows=%s",
+                "%s [1/%s] rows=%s",
                 signgu_cd,
-                page_no,
                 total_pages,
                 len(rows),
-                )
+            )
             
             for page_no in range(
                 2,

@@ -12,6 +12,7 @@ from app.core.database import Base
 
 
 class RegionFeature(Base):
+
     __tablename__ = "region_feature"
 
     __table_args__ = (
@@ -45,10 +46,9 @@ class RegionFeature(Base):
         nullable=False,
     )
 
-    housing_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
+    # ==================================================
+    # Feature Scores
+    # ==================================================
 
     noise_score = Column(
         Numeric(5, 2),
@@ -65,15 +65,19 @@ class RegionFeature(Base):
         nullable=False,
     )
 
+    education_score = Column(
+        Numeric(5, 2),
+        nullable=False,
+    )
+
     traffic_score = Column(
         Numeric(5, 2),
         nullable=False,
     )
 
-    population_score = Column(
-        Numeric(5, 2),
-        nullable=False,
-    )
+    # ==================================================
+    # Overall Score
+    # ==================================================
 
     base_score = Column(
         Numeric(5, 2),

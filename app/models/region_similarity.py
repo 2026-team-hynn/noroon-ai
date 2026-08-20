@@ -1,10 +1,12 @@
 from sqlalchemy import BigInteger
+from sqlalchemy import CheckConstraint
 from sqlalchemy import Column
 from sqlalchemy import DateTime
 from sqlalchemy import ForeignKey
 from sqlalchemy import Index
 from sqlalchemy import Numeric
 from sqlalchemy import String
+from sqlalchemy import Integer
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.sql import func
 
@@ -17,9 +19,21 @@ class RegionSimilarity(Base):
     __table_args__ = (
         UniqueConstraint(
             "region_code",
-            "target_region_code",
-            "similarity_version",
-            name="uq_region_similarity",
+            "similar_region_code",
+            "feature_version",
+            "model_version",
+            name="uq_similarity_pair",
+        ),
+        UniqueConstraint(
+            "region_code",
+            "rank_order",
+            "feature_version",
+            "model_version",
+            name="uq_similarity_rank",
+        ),
+        CheckConstraint(
+            "region_code <> similar_region_code",
+            name="chk_not_same_region",
         ),
         Index(
             "idx_similarity_region",
@@ -27,7 +41,7 @@ class RegionSimilarity(Base):
         ),
         Index(
             "idx_similarity_target",
-            "target_region_code",
+            "similar_region_code",
         ),
     )
 
@@ -46,7 +60,7 @@ class RegionSimilarity(Base):
         nullable=False,
     )
 
-    target_region_code = Column(
+    similar_region_code = Column(
         String(10),
         ForeignKey(
             "region.region_code",
@@ -55,12 +69,22 @@ class RegionSimilarity(Base):
         nullable=False,
     )
 
-    similarity_score = Column(
-        Numeric(8, 6),
+    rank_order = Column(
+        Integer,
         nullable=False,
     )
 
-    similarity_version = Column(
+    similarity_score = Column(
+        Numeric(5, 2),
+        nullable=False,
+    )
+
+    feature_version = Column(
+        String(30),
+        nullable=False,
+    )
+
+    model_version = Column(
         String(30),
         nullable=False,
     )

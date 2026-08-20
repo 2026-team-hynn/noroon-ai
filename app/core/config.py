@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     MOLIT_ROWHOUSE_API_KEY: str = ""
     MOLIT_APARTMENT_API_KEY: str = ""
 
+    MOIS_CCTV_API_KEY: str = ""
+    MOIS_FLOOD_API_KEY: str = ""
+    MOIS_CONSTRUCTION_API_KEY: str = ""
+    
+    MOIS_ELEMENTARY_SCHOOL_API_KEY: str = ""
+    MOIS_MIDDLE_SCHOOL_API_KEY: str = ""
+    MOIS_HIGH_SCHOOL_API_KEY: str = ""
+
     SEMAS_API_KEY: str = ""
     MOIS_API_KEY: str = ""
         # Batch
@@ -25,6 +33,15 @@ class Settings(BaseSettings):
     REQUEST_TIMEOUT: int = 30
     RETRY_COUNT: int = 3
     PAGE_SIZE: int = 1000
+
+    BE_SERVER_URL: str
+
+    SEOUL_BUS_API_KEY: str = ""
+    SEOUL_DISTRICT_API_KEY: str = ""
+
+    MOIS_API_KEY: str = ""
+
+    GEMINI_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

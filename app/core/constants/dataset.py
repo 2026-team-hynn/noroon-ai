@@ -1,5 +1,4 @@
 class DatasetCode:
-
     HOUSING = "housing"
 
     NOISE = "noise"
@@ -9,3 +8,9 @@ class DatasetCode:
     POPULATION = "population"
 
     SAFETY = "safety"
+
+    LIVING = "living"
+
+    TRAFFIC = "traffic"
+
+    AREA = "area"

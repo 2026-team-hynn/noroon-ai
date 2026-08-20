@@ -1,14 +1,12 @@
 from collections import Counter
-from app.core.constants.housing import (
-    HousingType,
-)
+
 
 class HousingAggregator:
 
     METRIC_TYPES = (
-        HousingType.OFFICETEL,
-        HousingType.ROWHOUSE,
-        HousingType.APARTMENT,
+        "officetel",
+        "rowhouse",
+        "apartment",
     )
 
     @classmethod
@@ -24,20 +22,26 @@ class HousingAggregator:
         for housing_type in cls.METRIC_TYPES:
 
             mode = cls.get_mode_monthly_cost(
-                rows,
-                housing_type,
+                rows=rows,
+                housing_type=housing_type,
             )
 
-            metrics[
+            if mode is None:
+                continue
+
+            metric_key = (
                 f"{housing_type}_mode"
-            ] = mode
+            )
 
-            if mode > 0:
-                values.append(mode)
+            metrics[metric_key] = mode
 
-        metrics["housing_cost"] = (
-            cls.get_average_cost(values)
-        )
+            values.append(mode)
+
+        if values:
+
+            metrics["housing_cost"] = (
+                cls.get_average_cost(values)
+            )
 
         return metrics
 
@@ -45,18 +49,38 @@ class HousingAggregator:
     def get_mode_monthly_cost(
         rows: list[dict],
         housing_type: str,
-    ) -> float:
+    ) -> float | None:
 
-        costs = [
-            row["monthly_cost"]
-            for row in rows
-            if row["housing_type"] == housing_type
-        ]
+        costs = []
+
+        for row in rows:
+
+            if (
+                row.get("housing_type")
+                != housing_type
+            ):
+                continue
+
+            monthly_cost = row.get(
+                "monthly_cost"
+            )
+
+            if monthly_cost is None:
+                continue
+
+            if monthly_cost <= 0:
+                continue
+
+            costs.append(
+                monthly_cost
+            )
 
         if not costs:
-            return 0
+            return None
 
-        return Counter(costs).most_common(1)[0][0]
+        return Counter(
+            costs
+        ).most_common(1)[0][0]
 
     @staticmethod
     def get_average_cost(
@@ -72,4 +96,7 @@ class HousingAggregator:
         if not values:
             return 0
 
-        return sum(values) / len(values)
+        return (
+            sum(values)
+            / len(values)
+        )
