@@ -39,8 +39,6 @@ class Settings(BaseSettings):
     SEOUL_BUS_API_KEY: str = ""
     SEOUL_DISTRICT_API_KEY: str = ""
 
-    MOIS_API_KEY: str = ""
-
     GEMINI_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
