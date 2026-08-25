@@ -41,7 +41,7 @@ class RegionFeature(Base):
         String(10),
         ForeignKey(
             "region.region_code",
-            ondelete="SET NULL",
+            ondelete="CASCADE",
         ),
         nullable=False,
     )
@@ -91,11 +91,13 @@ class RegionFeature(Base):
 
     created_at = Column(
         DateTime,
+        nullable=False,
         server_default=func.now(),
     )
 
     updated_at = Column(
         DateTime,
+        nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
     )

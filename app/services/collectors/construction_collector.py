@@ -2,6 +2,7 @@ from datetime import datetime
 
 import json
 
+from app.core.config import settings
 from app.services.collectors.construction_client import (
     ConstructionClient,
 )
@@ -14,6 +15,8 @@ logger = get_logger(__name__)
 
 
 class ConstructionCollector:
+
+    PAGE_SIZE = settings.PAGE_SIZE
 
     def __init__(self):
 
@@ -33,11 +36,22 @@ class ConstructionCollector:
 
             parsed = json.loads(response)
 
-            items = (
-                parsed
-                .get("body", {})
-                .get("items", [])
-            )
+            body = parsed.get("body")
+
+            if isinstance(body, list):
+                items = body
+                total_count = None
+            elif isinstance(body, dict):
+                items = body.get("items", [])
+                total_count = body.get("totalCount")
+            else:
+                logger.warning(
+                    "Construction API body has unexpected type "
+                    "(page=%s type=%s)",
+                    page_no,
+                    type(body).__name__,
+                )
+                break
 
             if not items:
                 break
@@ -46,17 +60,12 @@ class ConstructionCollector:
                 self._filter_active(items)
             )
 
-            total_count = (
-                parsed
-                .get("body", {})
-                .get("totalCount", 0)
-            )
-
-            if (
-                page_no
-                * len(items)
-                >= total_count
+            if total_count is not None and (
+                page_no * self.PAGE_SIZE >= int(total_count)
             ):
+                break
+
+            if total_count is None and len(items) < self.PAGE_SIZE:
                 break
 
             page_no += 1

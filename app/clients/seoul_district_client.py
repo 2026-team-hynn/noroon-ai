@@ -1,4 +1,5 @@
 import requests
+from requests.exceptions import JSONDecodeError
 
 from app.core.config import settings
 
@@ -29,14 +30,39 @@ class SeoulDistrictClient:
             f"{end_index}"
         )
 
-        response = requests.get(
-            url,
-            timeout=settings.REQUEST_TIMEOUT,
-        )
+        try:
+            response = requests.get(
+                url,
+                timeout=settings.REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                "Seoul district API request failed "
+                f"({type(exc).__name__})"
+            ) from None
 
-        response.raise_for_status()
+        try:
+            data = response.json()
+        except JSONDecodeError:
+            body_preview = response.text[:200].replace(
+                "\n",
+                " ",
+            )
+            raise RuntimeError(
+                "Seoul district API returned a non-JSON response "
+                f"(status={response.status_code}, "
+                f"content_type={response.headers.get('content-type')!r}, "
+                f"body={body_preview!r})"
+            ) from None
 
-        data = response.json()
+        result = data.get("RESULT")
+        if result and result.get("CODE") != "INFO-000":
+            raise RuntimeError(
+                "Seoul district API returned an error "
+                f"(code={result.get('CODE')!r}, "
+                f"message={result.get('MESSAGE')!r})"
+            )
 
         service_data = data.get("districtEmd")
 
