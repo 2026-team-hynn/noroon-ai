@@ -99,6 +99,13 @@ python -m app.batch.bootstrap --profile full
 python -m app.batch.bootstrap --profile full --skip-init
 ```
 
+유사도 데이터만 다시 계산할 때는 다음 명령을 실행합니다:
+python -m app.batch.calculate_similarity
+
+이 단계는 FEATURE_VERSION, DATA_VERSION, POPULATION_DATA_VERSION,
+MODEL_VERSION, SIMILARITY_TOP_N 설정을 사용합니다. 동일한 Feature/Model
+버전으로 재실행하면 기존 결과를 교체합니다.
+
 운영 배포 시에는 서버 시작 명령에 전체 수집 배치를 결합하지 않습니다. 스키마 및
 기준 데이터 초기화는 배포당 한 번 실행하고, 전체 수집은 별도 작업이나 스케줄러에서
 필요한 주기로 실행합니다.

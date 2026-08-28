@@ -6,6 +6,7 @@ from app.batch.similarity.feature_vector_builder import (
 from app.batch.similarity.similarity_calculator import (
     SimilarityCalculator,
 )
+from app.models.region_similarity import RegionSimilarity
 from app.repositories.similarity_repository import (
     SimilarityRepository,
 )
@@ -47,6 +48,17 @@ class SimilarityService:
                     population_data_version
                 ),
             )
+        )
+
+        (
+            db.query(RegionSimilarity)
+            .filter(
+                RegionSimilarity.feature_version
+                == feature_version,
+                RegionSimilarity.model_version
+                == model_version,
+            )
+            .delete(synchronize_session=False)
         )
 
         saved_count = 0
