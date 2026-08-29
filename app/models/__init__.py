@@ -6,3 +6,22 @@ from app.models.region_mapping import RegionMapping
 from app.models.region_feature import RegionFeature
 from app.models.region_similarity import RegionSimilarity
 from app.models.region_score_snapshot import RegionScoreSnapshot
+from app.models.region_metric_percentile_snapshot import (
+    RegionMetricPercentileSnapshot,
+)
+from app.models.region_category_percentile_snapshot import (
+    RegionCategoryPercentileSnapshot,
+)
+
+__all__ = [
+    "DatasetCatalog",
+    "RawDatasetValue",
+    "CleanedDatasetValue",
+    "Region",
+    "RegionMapping",
+    "RegionFeature",
+    "RegionSimilarity",
+    "RegionScoreSnapshot",
+    "RegionMetricPercentileSnapshot",
+    "RegionCategoryPercentileSnapshot",
+]

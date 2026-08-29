@@ -50,9 +50,7 @@ class PopulationPipeline:
         admm_codes: list[str],
     ) -> None:
 
-        logger.info(
-            "===== Population Pipeline Started ====="
-        )
+        logger.info("===== Population Pipeline Started =====")
 
         collected_rows = cls._load_raw_data(
             db=db,
@@ -72,9 +70,7 @@ class PopulationPipeline:
 
         db.commit()
 
-        logger.info(
-            "===== Population Pipeline Finished ====="
-        )
+        logger.info("===== Population Pipeline Finished =====")
 
     @classmethod
     def _load_raw_data(
@@ -84,31 +80,23 @@ class PopulationPipeline:
         admm_codes: list[str],
     ) -> list[dict]:
 
-        cached_count = (
-            RawDatasetRepository.count_by_dataset_and_period(
-                db=db,
-                dataset_code=cls.DATASET_CODE,
-                metric_key=cls.RAW_METRIC_KEY,
-                period_key="stats_ym",
-                period_value=stats_ym,
-            )
+        cached_count = RawDatasetRepository.count_by_dataset_and_period(
+            db=db,
+            dataset_code=cls.DATASET_CODE,
+            metric_key=cls.RAW_METRIC_KEY,
+            period_key="stats_ym",
+            period_value=stats_ym,
         )
 
         logger.info(
-            "Population raw cache "
-            "(stats_ym=%s count=%s)",
+            "Population raw cache " "(stats_ym=%s count=%s)",
             stats_ym,
             cached_count,
         )
 
-        if cached_count >= len(
-            set(admm_codes)
-        ):
+        if cached_count >= len(set(admm_codes)):
 
-            logger.info(
-                "Population raw cache is complete. "
-                "API call skipped."
-            )
+            logger.info("Population raw cache is complete. " "API call skipped.")
 
             return []
 
@@ -121,8 +109,7 @@ class PopulationPipeline:
         )
 
         logger.info(
-            "Population collection completed "
-            "(rows=%s)",
+            "Population collection completed " "(rows=%s)",
             len(rows),
         )
 
@@ -148,34 +135,16 @@ class PopulationPipeline:
             )
 
             payload = {
-                "stats_ym": row.get(
-                    "stats_ym"
-                ),
+                "stats_ym": row.get("stats_ym"),
                 "ADMM_CD": admm_cd,
-                "CTPV_NM": row.get(
-                    "ctpv_nm"
-                ),
-                "SGG_NM": row.get(
-                    "sgg_nm"
-                ),
-                "DONG_NM": row.get(
-                    "dong_nm"
-                ),
-                "TONG": row.get(
-                    "tong"
-                ),
-                "BAN": row.get(
-                    "ban"
-                ),
-                "TOTAL": row.get(
-                    "total"
-                ),
-                "MALE": row.get(
-                    "male"
-                ),
-                "FEMALE": row.get(
-                    "female"
-                ),
+                "CTPV_NM": row.get("ctpv_nm"),
+                "SGG_NM": row.get("sgg_nm"),
+                "DONG_NM": row.get("dong_nm"),
+                "TONG": row.get("tong"),
+                "BAN": row.get("ban"),
+                "TOTAL": row.get("total"),
+                "MALE": row.get("male"),
+                "FEMALE": row.get("female"),
             }
 
             for age_key in (
@@ -192,16 +161,12 @@ class PopulationPipeline:
                 "100_plus",
             ):
 
-                payload[
-                    f"MALE_{age_key}"
-                ] = row.get(
+                payload[f"MALE_{age_key}"] = row.get(
                     f"male_{age_key}",
                     0,
                 )
 
-                payload[
-                    f"FEMALE_{age_key}"
-                ] = row.get(
+                payload[f"FEMALE_{age_key}"] = row.get(
                     f"female_{age_key}",
                     0,
                 )
@@ -221,8 +186,7 @@ class PopulationPipeline:
         db.commit()
 
         logger.info(
-            "Population raw data saved "
-            "(rows=%s)",
+            "Population raw data saved " "(rows=%s)",
             saved_count,
         )
 
@@ -235,70 +199,50 @@ class PopulationPipeline:
         stats_ym: str,
     ) -> None:
 
-        raw_rows = (
-            RawDatasetRepository.find_by_dataset_and_period(
-                db=db,
-                dataset_code=cls.DATASET_CODE,
-                metric_key=cls.RAW_METRIC_KEY,
-                period_key="stats_ym",
-                period_value=stats_ym,
-            )
+        raw_rows = RawDatasetRepository.find_by_dataset_and_period(
+            db=db,
+            dataset_code=cls.DATASET_CODE,
+            metric_key=cls.RAW_METRIC_KEY,
+            period_key="stats_ym",
+            period_value=stats_ym,
         )
 
         logger.info(
-            "Population raw data loaded "
-            "(rows=%s)",
+            "Population raw data loaded " "(rows=%s)",
             len(raw_rows),
         )
 
         region_mapping = load_region_mapping()
 
-        region_metric_rows = defaultdict(
-            lambda: defaultdict(float)
-        )
+        region_metric_rows = defaultdict(lambda: defaultdict(float))
 
         mapped_count = 0
         failed_count = 0
 
         for raw_row in raw_rows:
 
-            admm_cd = str(
-                raw_row.source_region_code
-                or ""
-            ).strip()
+            admm_cd = str(raw_row.source_region_code or "").strip()
 
-            payload = (
-                raw_row.extra_payload
-                or {}
-            )
+            payload = raw_row.extra_payload or {}
 
             district_row = {
                 "DONG_ID": admm_cd,
-                "DONG_NM": payload.get(
-                    "DONG_NM"
-                ),
-                "CGG_NM": payload.get(
-                    "SGG_NM"
-                ),
-                "CTPV_NM": payload.get(
-                    "CTPV_NM"
-                ),
+                "DONG_NM": payload.get("DONG_NM"),
+                "CGG_NM": payload.get("SGG_NM"),
+                "CTPV_NM": payload.get("CTPV_NM"),
             }
 
             try:
 
-                mapping = (
-                    get_region_mapping_for_district(
-                        region_mapping,
-                        district_row,
-                    )
+                mapping = get_region_mapping_for_district(
+                    region_mapping,
+                    district_row,
                 )
 
             except KeyError as e:
 
                 logger.warning(
-                    "Population region mapping failed "
-                    "(ADMM_CD=%s): %s",
+                    "Population region mapping failed " "(ADMM_CD=%s): %s",
                     admm_cd,
                     e,
                 )
@@ -315,13 +259,9 @@ class PopulationPipeline:
                 failed_count += 1
                 continue
 
-            region_count = len(
-                region_codes
-            )
+            region_count = len(region_codes)
 
-            metrics = cls._build_metrics(
-                payload
-            )
+            metrics = cls._build_metrics(payload)
 
             for region_code in region_codes:
 
@@ -330,11 +270,8 @@ class PopulationPipeline:
                     metric_value,
                 ) in metrics.items():
 
-                    region_metric_rows[
-                        region_code
-                    ][metric_key] += (
-                        metric_value
-                        / region_count
+                    region_metric_rows[region_code][metric_key] += (
+                        metric_value / region_count
                     )
 
             mapped_count += 1
@@ -383,7 +320,6 @@ class PopulationPipeline:
                     or 0
                 )
             ),
-
             MetricKey.POPULATION_MALE: (
                 float(
                     payload.get(
@@ -393,7 +329,6 @@ class PopulationPipeline:
                     or 0
                 )
             ),
-
             MetricKey.POPULATION_FEMALE: (
                 float(
                     payload.get(
@@ -473,8 +408,38 @@ class PopulationPipeline:
                 or 0
             )
 
-            metrics[metric_key] = (
-                male + female
-            )
+            metrics[metric_key] = male + female
+
+        total = metrics[MetricKey.POPULATION_TOTAL]
+
+        grouped_ages = {
+            MetricKey.POPULATION_AGE_UNDER_20_RATIO: (
+                MetricKey.POPULATION_AGE_00_09,
+                MetricKey.POPULATION_AGE_10_19,
+            ),
+            MetricKey.POPULATION_AGE_20_39_RATIO: (
+                MetricKey.POPULATION_AGE_20_29,
+                MetricKey.POPULATION_AGE_30_39,
+            ),
+            MetricKey.POPULATION_AGE_40_59_RATIO: (
+                MetricKey.POPULATION_AGE_40_49,
+                MetricKey.POPULATION_AGE_50_59,
+            ),
+            MetricKey.POPULATION_AGE_60_79_RATIO: (
+                MetricKey.POPULATION_AGE_60_69,
+                MetricKey.POPULATION_AGE_70_79,
+            ),
+            MetricKey.POPULATION_AGE_80_PLUS_RATIO: (
+                MetricKey.POPULATION_AGE_80_89,
+                MetricKey.POPULATION_AGE_90_99,
+                MetricKey.POPULATION_AGE_100_PLUS,
+            ),
+        }
+
+        if total > 0:
+            for ratio_key, source_keys in grouped_ages.items():
+                metrics[ratio_key] = (
+                    sum(metrics[key] for key in source_keys) / total * 100
+                )
 
         return metrics

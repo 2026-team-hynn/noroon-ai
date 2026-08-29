@@ -39,7 +39,7 @@ class BaseApiClient:
                     "[%s/%s] GET %s",
                     attempt,
                     self.DEFAULT_RETRY_COUNT,
-                    response.url,
+                    url,
                 )
 
                 response.raise_for_status()

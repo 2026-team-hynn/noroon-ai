@@ -1,0 +1,53 @@
+from decimal import Decimal
+
+from app.services.percentile_service import PercentileService
+from app.core.constants.metric_definition import (
+    CATEGORY_METRIC_WEIGHTS,
+)
+
+
+def test_rank_values_higher_is_better_with_ties() -> None:
+    ranked = PercentileService.rank_values(
+        values=[
+            ("A", Decimal("10")),
+            ("B", Decimal("20")),
+            ("C", Decimal("20")),
+            ("D", Decimal("5")),
+        ],
+        direction="higher_is_better",
+    )
+
+    result = {
+        region_code: (rank_order, top_percent)
+        for (
+            region_code,
+            _value,
+            rank_order,
+            _cohort_size,
+            top_percent,
+        ) in ranked
+    }
+
+    assert result["B"] == (1, Decimal("25.00"))
+    assert result["C"] == (1, Decimal("25.00"))
+    assert result["A"] == (3, Decimal("75.00"))
+    assert result["D"] == (4, Decimal("100.00"))
+
+
+def test_rank_values_lower_is_better() -> None:
+    ranked = PercentileService.rank_values(
+        values=[
+            ("A", Decimal("3")),
+            ("B", Decimal("1")),
+            ("C", Decimal("2")),
+        ],
+        direction="lower_is_better",
+    )
+
+    assert [item[0] for item in ranked] == ["B", "C", "A"]
+    assert [item[2] for item in ranked] == [1, 2, 3]
+
+
+def test_category_metric_weights_sum_to_one() -> None:
+    for weights in CATEGORY_METRIC_WEIGHTS.values():
+        assert sum(weights.values()) == Decimal("1.00")

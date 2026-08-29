@@ -12,6 +12,12 @@ class MetricKey:
     NOISE_CONSTRUCTION_SITE_COUNT = (
         "noise_construction_site_count"
     )
+    NOISE_COMPLAINT_COUNT_PER_AREA = (
+        "noise_complaint_count_per_area"
+    )
+    NOISE_CONSTRUCTION_SITE_COUNT_PER_AREA = (
+        "noise_construction_site_count_per_area"
+    )
 
     # Convenience
     RESTAURANT_COUNT = "restaurant_count"
@@ -64,6 +70,9 @@ class MetricKey:
     ESTIMATED_LEGAL_DONG_AREA = "estimated_legal_dong_area"
 
     CCTV_COUNT_PER_AREA = "cctv_count_per_area"
+    FLOOD_EVENT_COUNT_PER_AREA = (
+        "flood_event_count_per_area"
+    )
 
     RESTAURANT_COUNT_PER_AREA = (
         "restaurant_count_per_area"
@@ -79,4 +88,20 @@ class MetricKey:
 
     EDUCATION_LEISURE_FACILITY_COUNT_PER_AREA = (
         "education_leisure_facility_count_per_area"
+    )
+
+    POPULATION_AGE_UNDER_20_RATIO = (
+        "population_age_under_20_ratio"
+    )
+    POPULATION_AGE_20_39_RATIO = (
+        "population_age_20_39_ratio"
+    )
+    POPULATION_AGE_40_59_RATIO = (
+        "population_age_40_59_ratio"
+    )
+    POPULATION_AGE_60_79_RATIO = (
+        "population_age_60_79_ratio"
+    )
+    POPULATION_AGE_80_PLUS_RATIO = (
+        "population_age_80_plus_ratio"
     )

@@ -12,6 +12,96 @@ class RawDatasetRepository:
     model = RawDatasetValue
 
     @staticmethod
+    def count_by_dataset_and_period(
+        db: Session,
+        dataset_code: str,
+        metric_key: str,
+        period_key: str,
+        period_value: str,
+    ) -> int:
+        return (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code == dataset_code,
+                RawDatasetValue.metric_key == metric_key,
+                RawDatasetValue.extra_payload[period_key].as_string()
+                == str(period_value),
+            )
+            .count()
+        )
+
+    @staticmethod
+    def find_by_dataset_and_period(
+        db: Session,
+        dataset_code: str,
+        metric_key: str,
+        period_key: str,
+        period_value: str,
+    ) -> list[RawDatasetValue]:
+        return (
+            db.query(RawDatasetValue)
+            .filter(
+                RawDatasetValue.dataset_code == dataset_code,
+                RawDatasetValue.metric_key == metric_key,
+                RawDatasetValue.extra_payload[period_key].as_string()
+                == str(period_value),
+            )
+            .all()
+        )
+
+    @classmethod
+    def save_raw(
+        cls,
+        db: Session,
+        dataset_code: str,
+        source_region_code: str | None,
+        metric_key: str,
+        metric_value: float | None,
+        extra_payload: dict | None,
+        collected_at: datetime | None,
+    ) -> RawDatasetValue:
+        return cls.create(
+            db=db,
+            dataset_code=dataset_code,
+            source_region_code=source_region_code,
+            source_region_name=None,
+            region_code=None,
+            metric_key=metric_key,
+            metric_value=metric_value,
+            data_version=None,
+            extra_payload=extra_payload,
+            collected_at=collected_at,
+        )
+
+    @classmethod
+    def save_raw_with_period(
+        cls,
+        db: Session,
+        dataset_code: str,
+        source_region_code: str | None,
+        metric_key: str,
+        metric_value: float | None,
+        extra_payload: dict | None,
+        period_key: str,
+        period_value: str,
+        collected_at: datetime | None,
+    ) -> RawDatasetValue:
+        payload = dict(extra_payload or {})
+        payload[period_key] = str(period_value)
+        return cls.create(
+            db=db,
+            dataset_code=dataset_code,
+            source_region_code=source_region_code,
+            source_region_name=None,
+            region_code=None,
+            metric_key=metric_key,
+            metric_value=metric_value,
+            data_version=str(period_value),
+            extra_payload=payload,
+            collected_at=collected_at,
+        )
+
+    @staticmethod
     def create(
         db: Session,
         dataset_code: str,

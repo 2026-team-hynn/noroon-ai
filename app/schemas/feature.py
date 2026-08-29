@@ -13,8 +13,8 @@ class FeatureResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
 
     base_score: float
 
@@ -33,10 +33,51 @@ class RegionScoreResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
 
     base_score: float
+
+
+# ==================================================
+# Percentile Snapshot
+# ==================================================
+
+class MetricPercentileItem(BaseModel):
+    category_key: str
+    metric_key: str
+    display_name: str
+    unit: str
+    display_value: float
+    comparison_value: float
+    direction: str
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    data_version: str
+
+
+class CategoryPercentileItem(BaseModel):
+    category_key: str
+    category_score: float
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    feature_version: str
+
+
+class TrafficAvailability(BaseModel):
+    available: bool
+    message: str
+
+
+class RegionPercentileResponse(BaseModel):
+    region_code: str
+    region_name: str
+    calculation_version: str
+    metrics: list[MetricPercentileItem]
+    categories: list[CategoryPercentileItem]
+    traffic: TrafficAvailability
 
 
 # ==================================================
@@ -80,8 +121,8 @@ class ScoreComparisonItem(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
     base_score: float
 
 

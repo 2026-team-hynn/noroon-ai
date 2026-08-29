@@ -1,5 +1,3 @@
-from datetime import datetime
-
 import json
 
 from app.services.collectors.construction_client import (
@@ -24,6 +22,7 @@ class ConstructionCollector:
         page_no = 1
 
         rows = []
+        fetched_count = 0
 
         while True:
 
@@ -33,30 +32,28 @@ class ConstructionCollector:
 
             parsed = json.loads(response)
 
-            items = (
-                parsed
-                .get("body", {})
-                .get("items", [])
-            )
+            body = parsed.get("body") or {}
+
+            if isinstance(body, list):
+                items = body
+                total_count = parsed.get("totalCount", len(body))
+            else:
+                items = body.get("items", [])
+                total_count = body.get(
+                    "totalCount",
+                    parsed.get("totalCount", 0),
+                )
 
             if not items:
                 break
 
+            fetched_count += len(items)
+
             rows.extend(
-                self._filter_active(items)
+                self._extract_construction_sites(items)
             )
 
-            total_count = (
-                parsed
-                .get("body", {})
-                .get("totalCount", 0)
-            )
-
-            if (
-                page_no
-                * len(items)
-                >= total_count
-            ):
+            if fetched_count >= total_count:
                 break
 
             page_no += 1
@@ -69,45 +66,21 @@ class ConstructionCollector:
         return rows
 
     @staticmethod
-    def _filter_active(
+    def _extract_construction_sites(
         rows: list[dict],
     ) -> list[dict]:
-
-        today = int(
-            datetime.now().strftime(
-                "%Y%m%d"
-            )
-        )
-
         results = []
 
         for row in rows:
+            admin_code = str(row.get("STDG_CD", "")).strip()
 
-            try:
-
-                begin = int(
-                    row["BGNCST_YMD"]
-                )
-
-                end = int(
-                    row["CMCN_PRNMNT_YMD"]
-                )
-
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-            ):
+            if not admin_code:
                 continue
 
-            if begin <= today <= end:
-
-                results.append(
-                    {
-                        "admin_code": row[
-                            "STDG_CD"
-                        ],
-                    }
-                )
+            results.append(
+                {
+                    "admin_code": admin_code,
+                }
+            )
 
         return results

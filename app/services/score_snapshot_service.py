@@ -46,12 +46,8 @@ class ScoreSnapshotService:
                 "convenience_score": (
                     feature.convenience_score
                 ),
-                "education_score": (
-                    feature.education_score
-                ),
-                "traffic_score": (
-                    feature.traffic_score
-                ),
+                "education_score": None,
+                "traffic_score": None,
                 "base_score": (
                     feature.base_score
                 ),

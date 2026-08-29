@@ -3,7 +3,9 @@ from decimal import Decimal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.constants.metric import MetricKey
+from app.core.constants.metric_definition import (
+    CATEGORY_METRIC_WEIGHTS,
+)
 from app.feature.feature_normalizer import FeatureNormalizer
 from app.models.cleaned_dataset_value import (
     CleanedDatasetValue,
@@ -19,8 +21,6 @@ class FeatureBuilder:
         - Noise
         - Safety
         - Convenience
-        - Education
-        - Traffic
 
     제외:
         - Housing
@@ -30,8 +30,10 @@ class FeatureBuilder:
         - 각 Metric은 자신의 최신 data_version을 사용한다.
         - per_area metric이 존재하는 경우 per_area 사용
         - 각 metric score는 0~100
-        - Category Score는 해당 Category의 Metric Score 평균
-        - Base Score는 5개 Category Score의 평균
+        - Category Score는 Metric별 가중 평균
+        - Base Score는 3개 Category Score의 평균
+        - Education은 Convenience의 교육·여가시설에 포함
+        - Traffic은 BE 데이터가 확정될 때까지 계산하지 않음
 
     Version 정책:
         - cleaned_dataset_value.data_version:
@@ -50,63 +52,31 @@ class FeatureBuilder:
         db: Session,
     ) -> list[dict]:
 
-        region_codes = (
-            db.query(
-                CleanedDatasetValue.region_code
-            )
-            .distinct()
-            .all()
-        )
+        region_codes = db.query(CleanedDatasetValue.region_code).distinct().all()
 
         features = []
 
-        for (
-            region_code,
-        ) in region_codes:
+        for (region_code,) in region_codes:
 
-            noise_score = (
-                self._calculate_noise_score(
-                    db=db,
-                    region_code=region_code,
-                )
+            noise_score = self._calculate_noise_score(
+                db=db,
+                region_code=region_code,
             )
 
-            safety_score = (
-                self._calculate_safety_score(
-                    db=db,
-                    region_code=region_code,
-                )
+            safety_score = self._calculate_safety_score(
+                db=db,
+                region_code=region_code,
             )
 
-            convenience_score = (
-                self._calculate_convenience_score(
-                    db=db,
-                    region_code=region_code,
-                )
+            convenience_score = self._calculate_convenience_score(
+                db=db,
+                region_code=region_code,
             )
 
-            education_score = (
-                self._calculate_education_score(
-                    db=db,
-                    region_code=region_code,
-                )
-            )
-
-            traffic_score = (
-                self._calculate_traffic_score(
-                    db=db,
-                    region_code=region_code,
-                )
-            )
-
-            base_score = (
-                self._calculate_base_score(
-                    noise_score=noise_score,
-                    safety_score=safety_score,
-                    convenience_score=convenience_score,
-                    education_score=education_score,
-                    traffic_score=traffic_score,
-                )
+            base_score = self._calculate_base_score(
+                noise_score=noise_score,
+                safety_score=safety_score,
+                convenience_score=convenience_score,
             )
 
             features.append(
@@ -114,11 +84,7 @@ class FeatureBuilder:
                     "region_code": region_code,
                     "noise_score": noise_score,
                     "safety_score": safety_score,
-                    "convenience_score": (
-                        convenience_score
-                    ),
-                    "education_score": education_score,
-                    "traffic_score": traffic_score,
+                    "convenience_score": (convenience_score),
                     "base_score": base_score,
                 }
             )
@@ -135,15 +101,12 @@ class FeatureBuilder:
         region_code: str,
     ) -> Decimal:
 
-        metrics = [
-            MetricKey.NOISE_COMPLAINT_COUNT,
-            MetricKey.NOISE_CONSTRUCTION_SITE_COUNT,
-        ]
+        metrics = CATEGORY_METRIC_WEIGHTS["noise"]
 
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            metric_keys=metrics,
+            metric_weights=metrics,
         )
 
     # ==================================================
@@ -156,15 +119,12 @@ class FeatureBuilder:
         region_code: str,
     ) -> Decimal:
 
-        metrics = [
-            MetricKey.FLOOD_EVENT_COUNT,
-            MetricKey.CCTV_COUNT_PER_AREA,
-        ]
+        metrics = CATEGORY_METRIC_WEIGHTS["safety"]
 
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            metric_keys=metrics,
+            metric_weights=metrics,
         )
 
     # ==================================================
@@ -177,60 +137,12 @@ class FeatureBuilder:
         region_code: str,
     ) -> Decimal:
 
-        metrics = [
-            MetricKey.RESTAURANT_COUNT_PER_AREA,
-            MetricKey.CONVENIENCE_FACILITY_COUNT_PER_AREA,
-            MetricKey.MEDICAL_FACILITY_COUNT_PER_AREA,
-            MetricKey.EDUCATION_LEISURE_FACILITY_COUNT_PER_AREA,
-        ]
+        metrics = CATEGORY_METRIC_WEIGHTS["convenience"]
 
         return self._calculate_category_score(
             db=db,
             region_code=region_code,
-            metric_keys=metrics,
-        )
-
-    # ==================================================
-    # Education
-    # ==================================================
-
-    def _calculate_education_score(
-        self,
-        db: Session,
-        region_code: str,
-    ) -> Decimal:
-
-        metrics = [
-            MetricKey.ELEMENTARY_SCHOOL_COUNT,
-            MetricKey.MIDDLE_SCHOOL_COUNT,
-            MetricKey.HIGH_SCHOOL_COUNT,
-        ]
-
-        return self._calculate_category_score(
-            db=db,
-            region_code=region_code,
-            metric_keys=metrics,
-        )
-
-    # ==================================================
-    # Traffic
-    # ==================================================
-
-    def _calculate_traffic_score(
-        self,
-        db: Session,
-        region_code: str,
-    ) -> Decimal:
-
-        metrics = [
-            MetricKey.BUS_MORNING_PASSENGER,
-            MetricKey.BUS_EVENING_PASSENGER,
-        ]
-
-        return self._calculate_category_score(
-            db=db,
-            region_code=region_code,
-            metric_keys=metrics,
+            metric_weights=metrics,
         )
 
     # ==================================================
@@ -241,53 +153,46 @@ class FeatureBuilder:
         self,
         db: Session,
         region_code: str,
-        metric_keys: list[str],
+        metric_weights: dict[str, Decimal],
     ) -> Decimal:
 
-        scores: list[Decimal] = []
+        weighted_scores: list[tuple[Decimal, Decimal]] = []
 
-        for metric_key in metric_keys:
+        for metric_key, weight in metric_weights.items():
 
             item = (
-                db.query(
-                    CleanedDatasetValue
-                )
+                db.query(CleanedDatasetValue)
                 .filter(
-                    CleanedDatasetValue.region_code
-                    == region_code,
-                    CleanedDatasetValue.metric_key
-                    == metric_key,
+                    CleanedDatasetValue.region_code == region_code,
+                    CleanedDatasetValue.metric_key == metric_key,
                 )
-                .order_by(
-                    CleanedDatasetValue.data_version.desc()
-                )
+                .order_by(CleanedDatasetValue.data_version.desc())
                 .first()
             )
 
-            if (
-                item is None
-                or item.metric_value is None
-            ):
+            if item is None or item.metric_value is None:
                 continue
 
-            scores.append(
-                self._get_metric_score(
-                    db=db,
-                    item=item,
+            weighted_scores.append(
+                (
+                    self._get_metric_score(
+                        db=db,
+                        item=item,
+                    ),
+                    weight,
                 )
             )
 
-        if not scores:
+        if not weighted_scores:
             return Decimal("0.00")
 
+        total_weight = sum(weight for _, weight in weighted_scores)
         score = (
-            sum(scores)
-            / Decimal(len(scores))
+            sum(metric_score * weight for metric_score, weight in weighted_scores)
+            / total_weight
         )
 
-        return score.quantize(
-            Decimal("0.01")
-        )
+        return score.quantize(Decimal("0.01"))
 
     # ==================================================
     # Metric Score
@@ -301,18 +206,12 @@ class FeatureBuilder:
 
         min_value, max_value = (
             db.query(
-                func.min(
-                    CleanedDatasetValue.metric_value
-                ),
-                func.max(
-                    CleanedDatasetValue.metric_value
-                ),
+                func.min(CleanedDatasetValue.metric_value),
+                func.max(CleanedDatasetValue.metric_value),
             )
             .filter(
-                CleanedDatasetValue.metric_key
-                == item.metric_key,
-                CleanedDatasetValue.data_version
-                == item.data_version,
+                CleanedDatasetValue.metric_key == item.metric_key,
+                CleanedDatasetValue.data_version == item.data_version,
             )
             .one()
         )
@@ -333,23 +232,14 @@ class FeatureBuilder:
         noise_score: Decimal,
         safety_score: Decimal,
         convenience_score: Decimal,
-        education_score: Decimal,
-        traffic_score: Decimal,
     ) -> Decimal:
 
         scores = [
             noise_score,
             safety_score,
             convenience_score,
-            education_score,
-            traffic_score,
         ]
 
-        score = (
-            sum(scores)
-            / Decimal(len(scores))
-        )
+        score = sum(scores) / Decimal(len(scores))
 
-        return score.quantize(
-            Decimal("0.01")
-        )
+        return score.quantize(Decimal("0.01"))

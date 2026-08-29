@@ -23,8 +23,6 @@ class FeatureVectorBuilder:
         - noise_score
         - safety_score
         - convenience_score
-        - education_score
-        - traffic_score
 
     Housing
         - officetel_mode
@@ -142,18 +140,6 @@ class FeatureVectorBuilder:
         vector.append(
             self.normalizer.normalize_score(
                 feature.convenience_score
-            )
-        )
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.education_score
-            )
-        )
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.traffic_score
             )
         )
 

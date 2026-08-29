@@ -67,12 +67,12 @@ class RegionFeature(Base):
 
     education_score = Column(
         Numeric(5, 2),
-        nullable=False,
+        nullable=True,
     )
 
     traffic_score = Column(
         Numeric(5, 2),
-        nullable=False,
+        nullable=True,
     )
 
     # ==================================================

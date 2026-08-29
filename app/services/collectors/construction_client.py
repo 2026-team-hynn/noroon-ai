@@ -21,7 +21,7 @@ class ConstructionClient(BaseApiClient):
         return self.get(
             endpoint="V2/api/DSSP-IF-10684",
             params={
-                "serviceKey": settings.SAFETY_DATA_API_KEY,
+                "serviceKey": settings.MOIS_CONSTRUCTION_API_KEY,
                 "pageNo": page_no,
                 "numOfRows": num_of_rows,
                 "returnType": "json",
