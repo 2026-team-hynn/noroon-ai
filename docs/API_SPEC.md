@@ -43,6 +43,11 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `service` | string | AI 서버 이름 |
+| `version` | string | API 버전 |
+
 ---
 
 ### Error
@@ -89,6 +94,12 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `status` | string | 항상 `ok` |
+| `service` | string | AI 서버 이름 |
+| `version` | string | API 버전 |
+
 ---
 
 ### Error
@@ -133,6 +144,11 @@ Content-Type: application/json
   "database": "connected"
 }
 ```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `status` | string | DB까지 정상 연결되면 `ready` |
+| `database` | string | DB 연결 상태. 정상 시 `connected` |
 
 ---
 
@@ -221,6 +237,8 @@ Content-Type: application/json
 }
 ```
 
+Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 사용됩니다.
+
 ---
 
 ## 5. 지역 피처 점수
@@ -256,17 +274,29 @@ Content-Type: application/json
 ### 200 OK
 ```json
 {
-  "region_code": "1111010100",
-  "region_name": "청운효자동",
+  "region_code": "1111010200",
+  "region_name": "신교동",
   "data_version": "2026.08",
-  "noise_score": 61.2,
-  "safety_score": 72.5,
-  "convenience_score": 58.4,
-  "education_score": null,
-  "traffic_score": null,
-  "base_score": 64.0
+  "noise_score": 84.96,
+  "safety_score": 59.78,
+  "convenience_score": 31.33,
+  "education_score": 16.9,
+  "traffic_score": 90.01,
+  "base_score": 56.6
 }
 ```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `data_version` | string | 최신 Feature 데이터 버전 |
+| `noise_score` | number | 소음 점수 |
+| `safety_score` | number | 안전 점수 |
+| `convenience_score` | number | 생활편의 점수 |
+| `education_score` | number \| null | 교육 점수. 현재 별도 점수 사용 여부에 따라 `null` 가능 |
+| `traffic_score` | number \| null | 교통 점수. 현재 별도 점수 사용 여부에 따라 `null` 가능 |
+| `base_score` | number | 노른 종합 점수 |
 
 ---
 
@@ -284,7 +314,17 @@ Content-Type: application/json
 }
 ```
 
-`FEATURE_NOT_FOUND`도 같은 형식으로 반환될 수 있습니다.
+#### 404 Not Found — Feature 없음
+```json
+{
+  "detail": {
+    "error": {
+      "code": "FEATURE_NOT_FOUND",
+      "message": "해당 지역의 Feature를 찾을 수 없습니다."
+    }
+  }
+}
+```
 
 ---
 
@@ -334,10 +374,32 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `feature_version` | string | 피처 데이터 버전 |
+| `model_version` | string | 점수 모델 버전 |
+| `noise_score` | number | 소음 점수 |
+| `safety_score` | number | 안전 점수 |
+| `convenience_score` | number | 생활편의 점수 |
+| `education_score` | number \| null | 교육 점수 |
+| `traffic_score` | number \| null | 교통 점수 |
+| `base_score` | number | 노른 종합 점수 |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND` 또는 `404 SCORE_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — 점수 없음
+```json
+{"detail":{"error":{"code":"SCORE_NOT_FOUND","message":"해당 지역의 점수 데이터를 찾을 수 없습니다."}}}
+```
 
 ---
 
@@ -409,10 +471,43 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `calculation_version` | string | 백분위 계산 버전 |
+| `metrics` | object[] | 개별 지표의 값·순위·상위 백분위 목록 |
+| `metrics[].category_key` | string | `convenience`, `safety`, `noise` |
+| `metrics[].metric_key` | string | 지표 키 |
+| `metrics[].display_name` | string | 화면 표시용 지표 이름 |
+| `metrics[].unit` | string | 표시 단위 |
+| `metrics[].display_value` | number | 원래 값 |
+| `metrics[].comparison_value` | number | 비교·순위 산정에 사용한 값 |
+| `metrics[].direction` | string | `higher_is_better` 또는 `lower_is_better` |
+| `metrics[].rank_order` | integer | 서울 467개 동 내 순위 |
+| `metrics[].cohort_size` | integer | 비교 모집단 수 |
+| `metrics[].top_percent` | number | 상위 백분율 |
+| `metrics[].data_version` | string | 원천 지표 데이터 버전 |
+| `categories` | object[] | 카테고리 점수 백분위 목록 |
+| `categories[].category_score` | number | 카테고리 점수 |
+| `categories[].top_percent` | number | 카테고리 상위 백분율 |
+| `traffic` | object | 이용가능 호선 수 데이터 상태 |
+| `traffic.available` | boolean | 현재 항상 `false` |
+| `traffic.message` | string | 데이터 부재 안내 문구 |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND` 또는 `404 PERCENTILE_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — 백분위 없음
+```json
+{"detail":{"error":{"code":"PERCENTILE_NOT_FOUND","message":"해당 지역의 백분위 데이터가 없습니다."}}}
+```
 
 ---
 
@@ -481,10 +576,36 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `sigungu_code` | string | 자치구 코드 |
+| `sigungu_name` | string \| null | 자치구 이름 |
+| `feature_version` | string | 비교에 사용한 피처 버전 |
+| `region` | object | 선택 동 점수 |
+| `sigungu_average` | object | 소속 자치구 평균 점수 |
+| `seoul_average` | object | 서울 평균 점수 |
+| `*.noise_score` | number | 소음 점수 |
+| `*.safety_score` | number | 안전 점수 |
+| `*.convenience_score` | number | 생활편의 점수 |
+| `*.education_score` | number \| null | 교육 점수 |
+| `*.traffic_score` | number \| null | 교통 점수 |
+| `*.base_score` | number | 노른 종합 점수 |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND` 또는 `404 FEATURE_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — Feature 없음
+```json
+{"detail":{"error":{"code":"FEATURE_NOT_FOUND","message":"해당 지역의 Feature를 찾을 수 없습니다."}}}
+```
 
 ---
 
@@ -538,10 +659,38 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 조회한 법정동 코드 |
+| `region_name` | string | 조회한 법정동 이름 |
+| `feature_version` | string | 유사도 계산에 사용한 피처 버전 |
+| `model_version` | string | 유사도 모델 버전 |
+| `similar_regions` | object[] | 유사지역 목록. 현재 최대 10개 |
+| `similar_regions[].region_code` | string | 유사 법정동 코드 |
+| `similar_regions[].region_name` | string | 유사 법정동 이름 |
+| `similar_regions[].sigungu_code` | string | 유사 동의 자치구 코드 |
+| `similar_regions[].sigungu_name` | string \| null | 유사 동의 자치구 이름 |
+| `similar_regions[].rank` | integer | 유사도 순위 |
+| `similar_regions[].similarity_score` | number | 0~1 범위 유사도 점수 |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND`, `404 FEATURE_NOT_FOUND` 또는 `404 SIMILARITY_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — Feature 없음
+```json
+{"detail":{"error":{"code":"FEATURE_NOT_FOUND","message":"해당 지역의 Feature를 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — 유사도 없음
+```json
+{"detail":{"error":{"code":"SIMILARITY_NOT_FOUND","message":"해당 지역의 유사도 데이터를 찾을 수 없습니다."}}}
+```
 
 ---
 
@@ -624,10 +773,35 @@ Content-Type: application/json
 
 `comparison_value`는 `housing`에서 평균 주거비, `commute_bus`에서 출퇴근 버스 밀도입니다. `score`에서는 사용하지 않아 `null`입니다.
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 조회한 법정동 코드 |
+| `region_name` | string | 조회한 법정동 이름 |
+| `feature_version` | string | 노른점수 피처 버전 |
+| `recommendations` | object | `score`, `housing`, `commute_bus` 카테고리별 목록 |
+| `recommendations.score` | object[] | 기존 유사지역 10개 중 노른점수 상위 5개 |
+| `recommendations.housing` | object[] | 평균 주거비 차이가 가까운 5개 |
+| `recommendations.commute_bus` | object[] | 출퇴근 버스 밀도 차이가 가까운 5개 |
+| `recommendations.*[].region_code` | string | 추천 법정동 코드 |
+| `recommendations.*[].region_name` | string | 추천 법정동 이름 |
+| `recommendations.*[].rank` | integer | 카테고리 내 순위 |
+| `recommendations.*[].base_score` | number | 추천 동의 노른점수 |
+| `recommendations.*[].comparison_value` | number \| null | 평균 주거비 또는 버스 밀도. `score`는 `null` |
+| `recommendations.*[].difference` | number \| null | 선택 동과의 값 차이. `score`는 `null` |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND` 또는 `404 FEATURE_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — Feature 없음
+```json
+{"detail":{"error":{"code":"FEATURE_NOT_FOUND","message":"해당 지역의 노른점수를 찾을 수 없습니다."}}}
+```
 
 ---
 
@@ -683,10 +857,29 @@ Content-Type: application/json
 
 `value`는 해당 유형의 거래가 없으면 `null`이며, `count`는 사용된 거래 수입니다.
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `data_period_start` | string | 거래 데이터 시작 월 (`YYYY-MM`) |
+| `data_period_end` | string | 거래 데이터 종료 월 (`YYYY-MM`) |
+| `housing` | object | 동의 주택 유형별 대표 주거비 |
+| `housing.officetel` | object | 오피스텔 거래 통계 |
+| `housing.rowhouse` | object | 다세대·연립 거래 통계 |
+| `housing.apartment` | object | 아파트 거래 통계 |
+| `housing.*.count` | integer | 해당 유형 거래 수 |
+| `housing.*.value` | number \| null | 해당 유형 대표 주거비 |
+| `seoul_average` | object | 서울 전체 유형별 평균 주거비 |
+| `seoul_average.*` | number \| null | 유형별 서울 평균 주거비 |
+
 ---
 
 ### Error
-`404 REGION_NOT_FOUND`를 반환합니다.
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
 
 ---
 
@@ -734,6 +927,17 @@ Content-Type: application/json
 }
 ```
 
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `region_code` | string | 법정동 코드 |
+| `region_name` | string | 법정동 이름 |
+| `data_version` | string | 인구 데이터 기준 월 (`YYYYMM`) |
+| `total` | number | 전체 인구 |
+| `domestic` | number | 거주자와 재외국민의 합 |
+| `foreign` | number | 전체 인구에서 내국인을 뺀 인구 |
+| `domestic_ratio` | number | 전체 인구 대비 내국인 비율(%) |
+| `foreign_ratio` | number | 전체 인구 대비 외국인 비율(%) |
+
 ---
 
 ### Error
@@ -750,7 +954,17 @@ Content-Type: application/json
 }
 ```
 
-`REGION_NOT_FOUND`도 같은 형식으로 반환될 수 있습니다.
+#### 404 Not Found — 지역 없음
+```json
+{
+  "detail": {
+    "error": {
+      "code": "REGION_NOT_FOUND",
+      "message": "해당 법정동을 찾을 수 없습니다."
+    }
+  }
+}
+```
 
 ---
 
