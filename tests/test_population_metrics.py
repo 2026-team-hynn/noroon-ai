@@ -35,3 +35,20 @@ def test_population_group_ratios_are_percent_values() -> None:
     assert metrics[MetricKey.POPULATION_AGE_40_59_RATIO] == 20
     assert metrics[MetricKey.POPULATION_AGE_60_79_RATIO] == 20
     assert metrics[MetricKey.POPULATION_AGE_80_PLUS_RATIO] == 20
+
+
+def test_population_domestic_and_foreign_counts() -> None:
+    total_payload = {"TOTAL": 1_000, "MALE": 500, "FEMALE": 500}
+    resident_payload = {"TOTAL": 910}
+    overseas_payload = {"TOTAL": 25}
+
+    metrics = PopulationPipeline._build_metrics(
+        payload=total_payload,
+        resident_payload=resident_payload,
+        overseas_payload=overseas_payload,
+    )
+
+    assert metrics[MetricKey.POPULATION_DOMESTIC] == 935
+    assert metrics[MetricKey.POPULATION_FOREIGN] == 65
+    assert metrics[MetricKey.POPULATION_DOMESTIC_RATIO] == 93.5
+    assert metrics[MetricKey.POPULATION_FOREIGN_RATIO] == 6.5

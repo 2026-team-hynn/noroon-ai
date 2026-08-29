@@ -102,21 +102,6 @@ class RegionSummaryResponse(BaseModel):
 
 
 # ==================================================
-# Gemini Region Summary
-# ==================================================
-
-class RegionSummaryRequest(BaseModel):
-    region_codes: list[str] = Field(min_length=1, max_length=3)
-
-
-class RegionSummaryResponse(BaseModel):
-    summary_type: Literal["single", "comparison"]
-    summary: str
-    mentioned_metrics: list[str]
-    data_warning: bool
-
-
-# ==================================================
 # Housing Visualization
 # ==================================================
 
@@ -147,6 +132,42 @@ class HousingVisualizationResponse(BaseModel):
     housing: HousingVisualizationHousing
 
     seoul_average: HousingVisualizationSeoulAverage
+
+
+# ==================================================
+# Population Visualization
+# ==================================================
+
+class PopulationVisualizationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+
+    total: float
+    domestic: float
+    foreign: float
+    domestic_ratio: float
+    foreign_ratio: float
+
+
+# ==================================================
+# Region Recommendations
+# ==================================================
+
+class RegionRecommendationItem(BaseModel):
+    region_code: str
+    region_name: str
+    rank: int
+    base_score: float
+    comparison_value: float | None
+    difference: float | None
+
+
+class RegionRecommendationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    feature_version: str
+    recommendations: dict[str, list[RegionRecommendationItem]]
 
 
 # ==================================================

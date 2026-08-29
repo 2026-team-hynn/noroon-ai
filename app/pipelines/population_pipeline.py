@@ -42,6 +42,8 @@ class PopulationPipeline:
 
     RAW_METRIC_KEY = "population_raw"
 
+    REQUIRED_REG_SE_CDS = ("1", "2", "4")
+
     @classmethod
     def run(
         cls,
@@ -80,7 +82,7 @@ class PopulationPipeline:
         admm_codes: list[str],
     ) -> list[dict]:
 
-        cached_count = RawDatasetRepository.count_by_dataset_and_period(
+        cached_rows = RawDatasetRepository.find_by_dataset_and_period(
             db=db,
             dataset_code=cls.DATASET_CODE,
             metric_key=cls.RAW_METRIC_KEY,
@@ -88,25 +90,54 @@ class PopulationPipeline:
             period_value=stats_ym,
         )
 
+        cached_codes_by_reg = defaultdict(set)
+
+        for cached_row in cached_rows:
+            payload = cached_row.extra_payload or {}
+            reg_se_cd = str(payload.get("REG_SE_CD") or "1").strip()
+            admm_cd = str(cached_row.source_region_code or "").strip()
+            if admm_cd:
+                cached_codes_by_reg[reg_se_cd].add(admm_cd)
+
         logger.info(
-            "Population raw cache " "(stats_ym=%s count=%s)",
+            "Population raw cache (stats_ym=%s total=%s by_registration=%s)",
             stats_ym,
-            cached_count,
+            len(cached_rows),
+            {
+                code: len(cached_codes_by_reg[code])
+                for code in cls.REQUIRED_REG_SE_CDS
+            },
         )
-
-        if cached_count >= len(set(admm_codes)):
-
-            logger.info("Population raw cache is complete. " "API call skipped.")
-
-            return []
 
         collector = PopulationCollector()
+        rows = []
+        target_codes = {
+            str(code).strip()
+            for code in admm_codes
+            if str(code).strip()
+        }
 
-        rows = collector.collect(
-            admm_codes=admm_codes,
-            srch_fr_ym=stats_ym,
-            srch_to_ym=stats_ym,
-        )
+        for reg_se_cd in cls.REQUIRED_REG_SE_CDS:
+            missing_codes = sorted(
+                target_codes - cached_codes_by_reg[reg_se_cd]
+            )
+
+            if not missing_codes:
+                continue
+
+            logger.info(
+                "Population API collection required (reg_se_cd=%s codes=%s)",
+                reg_se_cd,
+                len(missing_codes),
+            )
+            rows.extend(
+                collector.collect(
+                    admm_codes=missing_codes,
+                    srch_fr_ym=stats_ym,
+                    srch_to_ym=stats_ym,
+                    reg_se_cd=reg_se_cd,
+                )
+            )
 
         logger.info(
             "Population collection completed " "(rows=%s)",
@@ -136,6 +167,7 @@ class PopulationPipeline:
 
             payload = {
                 "stats_ym": row.get("stats_ym"),
+                "REG_SE_CD": row.get("reg_se_cd"),
                 "ADMM_CD": admm_cd,
                 "CTPV_NM": row.get("ctpv_nm"),
                 "SGG_NM": row.get("sgg_nm"),
@@ -219,11 +251,29 @@ class PopulationPipeline:
         mapped_count = 0
         failed_count = 0
 
-        for raw_row in raw_rows:
+        raw_payloads_by_admm: dict[str, dict[str, dict]] = defaultdict(dict)
 
+        for raw_row in raw_rows:
             admm_cd = str(raw_row.source_region_code or "").strip()
+            if not admm_cd:
+                continue
 
             payload = raw_row.extra_payload or {}
+            reg_se_cd = str(payload.get("REG_SE_CD") or "1").strip()
+            if reg_se_cd in cls.REQUIRED_REG_SE_CDS:
+                raw_payloads_by_admm[admm_cd][reg_se_cd] = payload
+
+        for admm_cd, payloads_by_reg in raw_payloads_by_admm.items():
+
+            payload = payloads_by_reg.get("1")
+            if payload is None:
+                logger.warning(
+                    "Population total record is missing (ADMM_CD=%s)",
+                    admm_cd,
+                )
+                failed_count += 1
+                continue
+
 
             district_row = {
                 "DONG_ID": admm_cd,
@@ -261,7 +311,11 @@ class PopulationPipeline:
 
             region_count = len(region_codes)
 
-            metrics = cls._build_metrics(payload)
+            metrics = cls._build_metrics(
+                payload=payload,
+                resident_payload=payloads_by_reg.get("2"),
+                overseas_payload=payloads_by_reg.get("4"),
+            )
 
             for region_code in region_codes:
 
@@ -308,6 +362,8 @@ class PopulationPipeline:
     @staticmethod
     def _build_metrics(
         payload: dict,
+        resident_payload: dict | None = None,
+        overseas_payload: dict | None = None,
     ) -> dict[str, float]:
 
         metrics = {
@@ -440,6 +496,24 @@ class PopulationPipeline:
             for ratio_key, source_keys in grouped_ages.items():
                 metrics[ratio_key] = (
                     sum(metrics[key] for key in source_keys) / total * 100
+                )
+
+        if resident_payload is not None and overseas_payload is not None:
+            domestic = (
+                float(resident_payload.get("TOTAL", 0) or 0)
+                + float(overseas_payload.get("TOTAL", 0) or 0)
+            )
+            foreign = max(total - domestic, 0.0)
+
+            metrics[MetricKey.POPULATION_DOMESTIC] = domestic
+            metrics[MetricKey.POPULATION_FOREIGN] = foreign
+
+            if total > 0:
+                metrics[MetricKey.POPULATION_DOMESTIC_RATIO] = (
+                    domestic / total * 100
+                )
+                metrics[MetricKey.POPULATION_FOREIGN_RATIO] = (
+                    foreign / total * 100
                 )
 
         return metrics

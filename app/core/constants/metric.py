@@ -53,6 +53,10 @@ class MetricKey:
     POPULATION_TOTAL = "population_total"
     POPULATION_MALE = "population_male"
     POPULATION_FEMALE = "population_female"
+    POPULATION_DOMESTIC = "population_domestic"
+    POPULATION_FOREIGN = "population_foreign"
+    POPULATION_DOMESTIC_RATIO = "population_domestic_ratio"
+    POPULATION_FOREIGN_RATIO = "population_foreign_ratio"
 
     POPULATION_AGE_00_09 = "population_age_00_09"
     POPULATION_AGE_10_19 = "population_age_10_19"

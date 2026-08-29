@@ -28,6 +28,12 @@ from app.schemas.feature import (
     HousingVisualizationResponse,
 )
 from app.schemas.feature import (
+    PopulationVisualizationResponse,
+)
+from app.schemas.feature import (
+    RegionRecommendationResponse,
+)
+from app.schemas.feature import (
     RegionComparisonResponse,
 )
 from app.schemas.feature import (
@@ -36,6 +42,12 @@ from app.schemas.feature import (
 
 from app.services.housing_visualization_builder import (
     HousingVisualizationBuilder,
+)
+from app.services.population_visualization_builder import (
+    PopulationVisualizationBuilder,
+)
+from app.services.region_recommendation_builder import (
+    RegionRecommendationBuilder,
 )
 from app.schemas.feature import (
     SimilarRegionItem,
@@ -590,6 +602,66 @@ def get_similar_regions(
 
 
 # ==================================================
+# Region Recommendations
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/recommendations",
+    response_model=RegionRecommendationResponse,
+)
+def get_region_recommendations(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = (
+        db.query(Region)
+        .filter(Region.region_code == region_code)
+        .first()
+    )
+
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    feature = (
+        db.query(RegionFeature)
+        .filter(RegionFeature.region_code == region_code)
+        .order_by(RegionFeature.feature_version.desc())
+        .first()
+    )
+
+    if feature is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "FEATURE_NOT_FOUND",
+                    "message": "해당 지역의 노른점수를 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    return RegionRecommendationResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        feature_version=feature.feature_version,
+        recommendations=RegionRecommendationBuilder.build(
+            db=db,
+            region_code=region_code,
+            feature_version=feature.feature_version,
+        ),
+    )
+
+
+# ==================================================
 # Housing Visualization
 # ==================================================
 
@@ -637,4 +709,57 @@ def get_housing_visualization(
             "rowhouse": (result["seoul"]["rowhouse"]["average"]),
             "apartment": (result["seoul"]["apartment"]["average"]),
         },
+    )
+
+
+# ==================================================
+# Population Visualization
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/population/visualization",
+    response_model=PopulationVisualizationResponse,
+)
+def get_population_visualization(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = (
+        db.query(Region)
+        .filter(Region.region_code == region_code)
+        .first()
+    )
+
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    result = PopulationVisualizationBuilder.build(
+        db=db,
+        region_code=region_code,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "POPULATION_DATA_NOT_FOUND",
+                    "message": "내·외국인 인구 데이터가 아직 준비되지 않았습니다.",
+                }
+            },
+        )
+
+    return PopulationVisualizationResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        **result,
     )
