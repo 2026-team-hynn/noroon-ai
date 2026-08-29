@@ -241,7 +241,66 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ---
 
-## 5. 지역 피처 점수
+## 5. 전체 법정동 코드 조회
+
+### `GET /api/v1/regions`
+
+프론트·BE 테스트용으로 전체 법정동 코드와 이름을 반환합니다.
+
+## Request
+
+### Headers
+```yaml
+Content-Type: application/json
+```
+
+### Parameters
+
+### Query / Path
+
+| 이름 | 위치 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- | --- |
+| - | - | - | - | - |
+
+### Body
+```json
+{}
+```
+
+---
+
+## Responses
+
+### 200 OK
+```json
+{
+  "regions": [
+    {
+      "region_code": "1111010100",
+      "region_name": "청운효자동",
+      "sigungu_code": "11110",
+      "sigungu_name": "종로구"
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `regions` | object[] | 전체 법정동 목록. 현재 467개 |
+| `regions[].region_code` | string | 10자리 법정동 코드 |
+| `regions[].region_name` | string | 법정동 이름 |
+| `regions[].sigungu_code` | string | 자치구 코드 |
+| `regions[].sigungu_name` | string \| null | 자치구 이름 |
+
+---
+
+### Error
+DB 연결 실패 시 서버 공통 오류가 반환됩니다.
+
+---
+
+## 6. 지역 피처 점수
 
 ### `GET /api/v1/regions/{region_code}/features`
 
@@ -328,7 +387,7 @@ Content-Type: application/json
 
 ---
 
-## 6. 지역 점수 스냅샷
+## 7. 지역 점수 스냅샷
 
 ### `GET /api/v1/regions/{region_code}/scores`
 
@@ -403,7 +462,7 @@ Content-Type: application/json
 
 ---
 
-## 7. 동별 백분위
+## 8. 동별 백분위
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
@@ -511,7 +570,7 @@ Content-Type: application/json
 
 ---
 
-## 8. 지역·자치구·서울 점수 비교
+## 9. 지역·자치구·서울 점수 비교
 
 ### `GET /api/v1/regions/{region_code}/comparison`
 
@@ -609,7 +668,7 @@ Content-Type: application/json
 
 ---
 
-## 9. 기존 유사지역 10개
+## 10. 기존 유사지역 10개
 
 ### `GET /api/v1/regions/{region_code}/similar`
 
@@ -694,7 +753,7 @@ Content-Type: application/json
 
 ---
 
-## 10. 동 기준 추천 목록
+## 11. 동 기준 추천 목록
 
 ### `GET /api/v1/regions/{region_code}/recommendations`
 
@@ -805,7 +864,7 @@ Content-Type: application/json
 
 ---
 
-## 11. 주거비 시각화
+## 12. 주거비 시각화
 
 ### `GET /api/v1/regions/{region_code}/housing/visualization`
 
@@ -883,7 +942,7 @@ Content-Type: application/json
 
 ---
 
-## 12. 내·외국인 인구 시각화
+## 13. 내·외국인 인구 시각화
 
 ### `GET /api/v1/regions/{region_code}/population/visualization`
 

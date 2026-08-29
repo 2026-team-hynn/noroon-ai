@@ -11,6 +11,17 @@ from pydantic import Field
 # Feature
 # ==================================================
 
+class RegionListItem(BaseModel):
+    region_code: str
+    region_name: str
+    sigungu_code: str
+    sigungu_name: str | None
+
+
+class RegionListResponse(BaseModel):
+    regions: list[RegionListItem]
+
+
 class FeatureResponse(BaseModel):
     region_code: str
     region_name: str

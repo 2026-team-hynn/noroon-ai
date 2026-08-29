@@ -25,6 +25,10 @@ from app.schemas.feature import (
     FeatureResponse,
 )
 from app.schemas.feature import (
+    RegionListItem,
+    RegionListResponse,
+)
+from app.schemas.feature import (
     HousingVisualizationResponse,
 )
 from app.schemas.feature import (
@@ -102,6 +106,37 @@ def create_region_ai_summary(
 # ==================================================
 # Feature
 # ==================================================
+
+
+@router.get(
+    "",
+    response_model=RegionListResponse,
+)
+def get_regions(
+    db: Session = Depends(get_db),
+):
+    regions = (
+        db.query(Region)
+        .filter(
+            Region.region_code.in_(
+                db.query(RegionFeature.region_code).distinct()
+            )
+        )
+        .order_by(Region.sigungu_code.asc(), Region.region_name.asc())
+        .all()
+    )
+
+    return RegionListResponse(
+        regions=[
+            RegionListItem(
+                region_code=region.region_code,
+                region_name=region.region_name,
+                sigungu_code=region.sigungu_code,
+                sigungu_name=region.sigungu_name,
+            )
+            for region in regions
+        ]
+    )
 
 
 @router.get(
