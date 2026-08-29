@@ -1,4 +1,10 @@
+from typing import Literal
+
+from typing import Literal
+
 from pydantic import BaseModel
+from pydantic import Field
+from pydantic import Field
 
 
 # ==================================================
@@ -78,6 +84,36 @@ class RegionPercentileResponse(BaseModel):
     metrics: list[MetricPercentileItem]
     categories: list[CategoryPercentileItem]
     traffic: TrafficAvailability
+
+
+# ==================================================
+# Gemini Region Summary
+# ==================================================
+
+class RegionSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=1, max_length=3)
+
+
+class RegionSummaryResponse(BaseModel):
+    summary_type: Literal["single", "comparison"]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+# ==================================================
+# Gemini Region Summary
+# ==================================================
+
+class RegionSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=1, max_length=3)
+
+
+class RegionSummaryResponse(BaseModel):
+    summary_type: Literal["single", "comparison"]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
 
 
 # ==================================================

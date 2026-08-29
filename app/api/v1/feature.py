@@ -52,11 +52,39 @@ from app.schemas.feature import (
     RegionPercentileResponse,
     TrafficAvailability,
 )
+from app.schemas.feature import RegionSummaryRequest, RegionSummaryResponse
+from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
 
 router = APIRouter(
     prefix="/regions",
     tags=["feature"],
 )
+
+
+@router.post(
+    "/ai-summary",
+    response_model=RegionSummaryResponse,
+)
+def create_region_ai_summary(
+    request: RegionSummaryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        result = GeminiSummaryService().build(
+            db=db,
+            region_codes=request.region_codes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RegionSummaryResponse(
+        summary_type="single" if len(request.region_codes) == 1 else "comparison",
+        summary=result.summary,
+        mentioned_metrics=result.mentioned_metrics,
+        data_warning=result.data_warning,
+    )
 
 
 # ==================================================
