@@ -25,11 +25,61 @@ class GeminiSummaryOutput(BaseModel):
     data_warning: bool
 
 
+class GeminiCategorySummaryItem(BaseModel):
+    category_key: str
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class GeminiCategorySummaryOutput(BaseModel):
+    summaries: list[GeminiCategorySummaryItem]
+
+
 class GeminiSummaryService:
     MAX_RETRY_COUNT = 3
+    DEFAULT_CATEGORY_KEYS = ("convenience", "safety", "noise", "population", "traffic")
+    CATEGORY_TITLES = {
+        "convenience": "생활편의",
+        "safety": "안전",
+        "noise": "소음",
+        "population": "인구",
+        "traffic": "교통",
+    }
+
+    @staticmethod
+    def _generate_structured(prompt: str, response_model: type[BaseModel]) -> BaseModel:
+        client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(
+                timeout=settings.GEMINI_TIMEOUT_SECONDS * 1000,
+                retry_options=types.HttpRetryOptions(
+                    attempts=1,
+                ),
+            ),
+        )
+        interaction = client.interactions.create(
+            model=settings.GEMINI_MODEL,
+            input=prompt,
+            tools=[
+                {
+                    "type": "file_search",
+                    "file_search_store_names": [
+                        settings.GEMINI_FILE_SEARCH_STORE_NAME,
+                    ],
+                }
+            ],
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": response_model.model_json_schema(),
+            },
+            timeout=settings.GEMINI_TIMEOUT_SECONDS,
+        )
+        return response_model.model_validate_json(interaction.output_text)
     def build(self, db: Session, region_codes: list[str]) -> GeminiSummaryOutput:
-        if len(region_codes) not in {1, 3}:
-            raise ValueError("지역은 1개 또는 3개만 선택할 수 있습니다.")
+        if len(region_codes) not in {1, 2, 3}:
+            raise ValueError("지역은 1개에서 3개까지 선택할 수 있습니다.")
         if len(set(region_codes)) != len(region_codes):
             raise ValueError("같은 지역을 중복 선택할 수 없습니다.")
         if not settings.GEMINI_API_KEY or not settings.GEMINI_FILE_SEARCH_STORE_NAME:
@@ -51,26 +101,9 @@ class GeminiSummaryService:
             f"task_type={task_type}\n"
             f"input={json.dumps(payload, ensure_ascii=False)}"
         )
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
         for attempt in range(self.MAX_RETRY_COUNT):
             try:
-                response = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[
-                            types.Tool(
-                                file_search=types.FileSearch(
-                                    file_search_store_names=[settings.GEMINI_FILE_SEARCH_STORE_NAME]
-                                )
-                            )
-                        ],
-                        response_mime_type="application/json",
-                        response_schema=GeminiSummaryOutput,
-                        temperature=0.2,
-                    ),
-                )
-                return GeminiSummaryOutput.model_validate_json(response.text)
+                return self._generate_structured(prompt, GeminiSummaryOutput)
             except Exception as exc:
                 is_rate_limited = "RESOURCE_EXHAUSTED" in str(exc)
                 if not is_rate_limited or attempt == self.MAX_RETRY_COUNT - 1:
@@ -78,6 +111,76 @@ class GeminiSummaryService:
                 time.sleep(2 ** (attempt + 1))
 
         raise GeminiSummaryError("Gemini 요약 생성에 실패했습니다.")
+
+    def build_category_summaries(
+        self,
+        db: Session,
+        region_code: str,
+        categories: list[str] | None = None,
+    ) -> dict:
+        selected_categories = categories or list(self.DEFAULT_CATEGORY_KEYS)
+        if not selected_categories:
+            raise ValueError("카테고리를 최소 1개 선택해야 합니다.")
+        if len(set(selected_categories)) != len(selected_categories):
+            raise ValueError("같은 카테고리를 중복 선택할 수 없습니다.")
+        invalid = set(selected_categories) - set(self.DEFAULT_CATEGORY_KEYS)
+        if invalid:
+            raise ValueError("지원하지 않는 카테고리입니다.")
+
+        payload = self._build_payload(db=db, region_codes=[region_code])
+        region_payload = payload["regions"][0]
+        summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
+        gemini_categories = [key for key in selected_categories if key != "traffic"]
+
+        if gemini_categories:
+            if not settings.GEMINI_API_KEY or not settings.GEMINI_FILE_SEARCH_STORE_NAME:
+                raise GeminiSummaryError("Gemini RAG 설정이 완료되지 않았습니다.")
+            category_input = []
+            for category_key in gemini_categories:
+                item = {"category_key": category_key}
+                if category_key == "population":
+                    item["population_highlight"] = region_payload["population_highlight"]
+                else:
+                    item["metrics"] = [
+                        metric for metric in region_payload["metrics"]
+                        if metric["category_key"] == category_key
+                    ]
+                    item["category"] = next(
+                        (category for category in region_payload["categories"] if category["category_key"] == category_key),
+                        None,
+                    )
+                category_input.append(item)
+
+            prompt = (
+                "업로드된 Noroon 지역 요약 규칙을 반드시 따른다. "
+                "각 category_key마다 1~2문장 한국어 요약을 만들고 다른 카테고리 이야기를 섞지 않는다. "
+                "입력 JSON 외 사실을 만들지 않는다. 소음은 공사 환경 안정성·소음 환경 쾌적성으로 긍정적으로 표현한다. "
+                "정확한 숫자, 퍼센트, 순위, 단위를 절대 문장에 쓰지 말고 '많은 편', '적은 편', '높은 편'처럼 풀어 쓴다. "
+                "카테고리마다 가장 의미 있는 지표를 최대 2개만 언급한다. "
+                "인구는 population_highlight 하나만 언급한다. 응답은 지정 JSON 스키마만 반환한다.\n"
+                f"region_name={region_payload['region_name']}\n"
+                f"input={json.dumps(category_input, ensure_ascii=False)}"
+            )
+            try:
+                output = self._generate_structured(
+                    prompt,
+                    GeminiCategorySummaryOutput,
+                )
+            except Exception as exc:
+                raise GeminiSummaryError("Gemini 카테고리 요약 생성에 실패했습니다.") from exc
+            summaries_by_category = {item.category_key: item for item in output.summaries}
+
+        summaries = []
+        for category_key in selected_categories:
+            if category_key == "traffic":
+                summaries.append({"category_key": "traffic", "title": "교통", "available": False, "summary": "지하철 이용가능 호선 수 데이터가 없습니다.", "mentioned_metrics": [], "data_warning": True})
+                continue
+            item = summaries_by_category.get(category_key)
+            if item is None:
+                raise GeminiSummaryError("Gemini 카테고리 요약 응답이 불완전합니다.")
+            summaries.append({"category_key": category_key, "title": self.CATEGORY_TITLES[category_key], "available": True, "summary": item.summary, "mentioned_metrics": item.mentioned_metrics, "data_warning": item.data_warning})
+
+        return {"region_code": region_payload["region_code"], "region_name": region_payload["region_name"], "data_version": payload["calculation_version"], "summaries": summaries}
 
     def _build_payload(self, db: Session, region_codes: list[str]) -> dict:
         regions = db.query(Region).filter(Region.region_code.in_(region_codes)).all()
@@ -117,6 +220,7 @@ class GeminiSummaryService:
             if definition is None:
                 continue
             metric = {
+                "category_key": definition.category_key,
                 "metric_key": row.metric_key,
                 "label": definition.display_name,
                 "value": self._number(row.display_value),

@@ -196,7 +196,7 @@ Content-Type: application/json
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| region_codes | string[] | Y | 법정동 코드 1~3개 |
+| region_codes | string[] | Y | 법정동 코드 1~3개. 2개도 비교 요약 가능 |
 
 ---
 
@@ -223,10 +223,23 @@ Content-Type: application/json
 
 ### Error
 
-#### 400 Bad Request
+#### 422 Unprocessable Entity — 선택 개수 오류
 ```json
 {
-  "detail": "region_codes must contain between 1 and 3 region codes"
+  "detail": [
+    {
+      "type": "too_long",
+      "loc": ["body", "region_codes"],
+      "msg": "List should have at most 3 items after validation, not 4"
+    }
+  ]
+}
+```
+
+#### 400 Bad Request — 중복 지역
+```json
+{
+  "detail": "같은 지역을 중복 선택할 수 없습니다."
 }
 ```
 
@@ -241,7 +254,90 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ---
 
-## 5. 전체 법정동 코드 조회
+## 5. 단일 동 카테고리별 AI 요약
+
+### `POST /api/v1/regions/ai-summary/categories`
+
+동 1개의 생활편의·안전·소음·인구·교통 요약을 카테고리별로 반환합니다. `traffic`은 Gemini 호출 없이 고정 안내 문구를 반환합니다.
+
+## Request
+
+### Headers
+```yaml
+Content-Type: application/json
+```
+
+### Parameters
+
+### Query / Path
+
+| 이름 | 위치 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- | --- |
+| - | - | - | - | - |
+
+### Body
+```json
+{
+  "region_code": "1111010200",
+  "categories": ["convenience", "safety", "noise", "population", "traffic"]
+}
+```
+
+| 이름 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `region_code` | string | Y | 10자리 법정동 코드 |
+| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 5개 반환 |
+
+---
+
+## Responses
+
+### 200 OK
+```json
+{
+  "region_code": "1111010200",
+  "region_name": "신교동",
+  "data_version": "2026.08-percentile-v1",
+  "summaries": [
+    {
+      "category_key": "traffic",
+      "title": "교통",
+      "available": false,
+      "summary": "지하철 이용가능 호선 수 데이터가 없습니다.",
+      "mentioned_metrics": [],
+      "data_warning": true
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `summaries` | object[] | 요청한 카테고리 순서의 요약 목록 |
+| `summaries[].category_key` | string | 카테고리 키 |
+| `summaries[].title` | string | 화면 표시용 카테고리명 |
+| `summaries[].available` | boolean | 데이터·요약 제공 가능 여부 |
+| `summaries[].summary` | string | 카테고리 요약 문장 |
+| `summaries[].mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
+| `summaries[].data_warning` | boolean | 데이터 주의 여부 |
+
+---
+
+### Error
+
+#### 400 Bad Request
+```json
+{"detail":"같은 카테고리를 중복 선택할 수 없습니다."}
+```
+
+#### 502 Bad Gateway
+```json
+{"detail":"Gemini 카테고리 요약 생성에 실패했습니다."}
+```
+
+---
+
+## 6. 전체 법정동 코드 조회
 
 ### `GET /api/v1/regions`
 
@@ -300,7 +396,7 @@ DB 연결 실패 시 서버 공통 오류가 반환됩니다.
 
 ---
 
-## 6. 지역 피처 점수
+## 7. 지역 피처 점수
 
 ### `GET /api/v1/regions/{region_code}/features`
 
@@ -387,7 +483,7 @@ Content-Type: application/json
 
 ---
 
-## 7. 지역 점수 스냅샷
+## 8. 지역 점수 스냅샷
 
 ### `GET /api/v1/regions/{region_code}/scores`
 
@@ -462,7 +558,7 @@ Content-Type: application/json
 
 ---
 
-## 8. 동별 백분위
+## 9. 동별 백분위
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
@@ -570,7 +666,7 @@ Content-Type: application/json
 
 ---
 
-## 9. 지역·자치구·서울 점수 비교
+## 10. 지역·자치구·서울 점수 비교
 
 ### `GET /api/v1/regions/{region_code}/comparison`
 
@@ -668,7 +764,7 @@ Content-Type: application/json
 
 ---
 
-## 10. 기존 유사지역 10개
+## 11. 기존 유사지역 10개
 
 ### `GET /api/v1/regions/{region_code}/similar`
 
@@ -753,7 +849,7 @@ Content-Type: application/json
 
 ---
 
-## 11. 동 기준 추천 목록
+## 12. 동 기준 추천 목록
 
 ### `GET /api/v1/regions/{region_code}/recommendations`
 
@@ -864,7 +960,7 @@ Content-Type: application/json
 
 ---
 
-## 12. 주거비 시각화
+## 13. 주거비 시각화
 
 ### `GET /api/v1/regions/{region_code}/housing/visualization`
 
@@ -942,7 +1038,7 @@ Content-Type: application/json
 
 ---
 
-## 13. 내·외국인 인구 시각화
+## 14. 내·외국인 인구 시각화
 
 ### `GET /api/v1/regions/{region_code}/population/visualization`
 
