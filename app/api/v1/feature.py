@@ -13,12 +13,29 @@ from app.models.region_score_snapshot import (
 from app.core.database import get_db
 from app.models.region import Region
 from app.models.region_feature import RegionFeature
+from app.models.region_category_percentile_snapshot import (
+    RegionCategoryPercentileSnapshot,
+)
+from app.models.region_metric_percentile_snapshot import (
+    RegionMetricPercentileSnapshot,
+)
+from app.core.constants.metric_definition import METRIC_DEFINITIONS
 
 from app.schemas.feature import (
     FeatureResponse,
 )
 from app.schemas.feature import (
+    RegionListItem,
+    RegionListResponse,
+)
+from app.schemas.feature import (
     HousingVisualizationResponse,
+)
+from app.schemas.feature import (
+    PopulationVisualizationResponse,
+)
+from app.schemas.feature import (
+    RegionRecommendationResponse,
 )
 from app.schemas.feature import (
     RegionComparisonResponse,
@@ -30,6 +47,12 @@ from app.schemas.feature import (
 from app.services.housing_visualization_builder import (
     HousingVisualizationBuilder,
 )
+from app.services.population_visualization_builder import (
+    PopulationVisualizationBuilder,
+)
+from app.services.region_recommendation_builder import (
+    RegionRecommendationBuilder,
+)
 from app.schemas.feature import (
     SimilarRegionItem,
 )
@@ -39,6 +62,14 @@ from app.schemas.feature import (
 from app.schemas.feature import (
     RegionScoreResponse,
 )
+from app.schemas.feature import (
+    CategoryPercentileItem,
+    MetricPercentileItem,
+    RegionPercentileResponse,
+    TrafficAvailability,
+)
+from app.schemas.feature import RegionSummaryRequest, RegionSummaryResponse
+from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
 
 router = APIRouter(
     prefix="/regions",
@@ -46,9 +77,67 @@ router = APIRouter(
 )
 
 
+@router.post(
+    "/ai-summary",
+    response_model=RegionSummaryResponse,
+)
+def create_region_ai_summary(
+    request: RegionSummaryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        result = GeminiSummaryService().build(
+            db=db,
+            region_codes=request.region_codes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RegionSummaryResponse(
+        summary_type="single" if len(request.region_codes) == 1 else "comparison",
+        summary=result.summary,
+        mentioned_metrics=result.mentioned_metrics,
+        data_warning=result.data_warning,
+    )
+
+
 # ==================================================
 # Feature
 # ==================================================
+
+
+@router.get(
+    "",
+    response_model=RegionListResponse,
+)
+def get_regions(
+    db: Session = Depends(get_db),
+):
+    regions = (
+        db.query(Region)
+        .filter(
+            Region.region_code.in_(
+                db.query(RegionFeature.region_code).distinct()
+            )
+        )
+        .order_by(Region.sigungu_code.asc(), Region.region_name.asc())
+        .all()
+    )
+
+    return RegionListResponse(
+        regions=[
+            RegionListItem(
+                region_code=region.region_code,
+                region_name=region.region_name,
+                sigungu_code=region.sigungu_code,
+                sigungu_name=region.sigungu_name,
+            )
+            for region in regions
+        ]
+    )
+
 
 @router.get(
     "/{region_code}/features",
@@ -80,8 +169,7 @@ def get_region_features(
     feature = (
         db.query(RegionFeature)
         .filter(
-            RegionFeature.region_code
-            == region_code,
+            RegionFeature.region_code == region_code,
         )
         .order_by(
             RegionFeature.feature_version.desc(),
@@ -112,9 +200,11 @@ def get_region_features(
         base_score=feature.base_score,
     )
 
+
 # ==================================================
 # Region Scores
 # ==================================================
+
 
 @router.get(
     "/{region_code}/scores",
@@ -146,8 +236,7 @@ def get_region_scores(
     snapshot = (
         db.query(RegionScoreSnapshot)
         .filter(
-            RegionScoreSnapshot.region_code
-            == region_code,
+            RegionScoreSnapshot.region_code == region_code,
         )
         .order_by(
             RegionScoreSnapshot.feature_version.desc(),
@@ -170,21 +259,147 @@ def get_region_scores(
     return RegionScoreResponse(
         region_code=region.region_code,
         region_name=region.region_name,
-
         feature_version=snapshot.feature_version,
         model_version=snapshot.model_version,
-
         noise_score=snapshot.noise_score,
         safety_score=snapshot.safety_score,
         convenience_score=snapshot.convenience_score,
         education_score=snapshot.education_score,
         traffic_score=snapshot.traffic_score,
-
         base_score=snapshot.base_score,
     )
+
+
+# ==================================================
+# Region Percentiles
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/percentiles",
+    response_model=RegionPercentileResponse,
+)
+def get_region_percentiles(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = db.query(Region).filter(Region.region_code == region_code).first()
+
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    calculation_version = (
+        db.query(func.max(RegionMetricPercentileSnapshot.calculation_version))
+        .filter(RegionMetricPercentileSnapshot.region_code == region_code)
+        .scalar()
+    )
+
+    if calculation_version is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "PERCENTILE_NOT_FOUND",
+                    "message": "해당 지역의 백분위 데이터가 없습니다.",
+                }
+            },
+        )
+
+    metric_rows = (
+        db.query(RegionMetricPercentileSnapshot)
+        .filter(
+            RegionMetricPercentileSnapshot.region_code == region_code,
+            RegionMetricPercentileSnapshot.calculation_version == calculation_version,
+        )
+        .all()
+    )
+    category_rows = (
+        db.query(RegionCategoryPercentileSnapshot)
+        .filter(
+            RegionCategoryPercentileSnapshot.region_code == region_code,
+            RegionCategoryPercentileSnapshot.calculation_version == calculation_version,
+        )
+        .all()
+    )
+    definitions = {
+        definition.metric_key: definition for definition in METRIC_DEFINITIONS
+    }
+
+    metrics = []
+    for row in metric_rows:
+        definition = definitions.get(row.metric_key)
+        if definition is None:
+            continue
+        metrics.append(
+            MetricPercentileItem(
+                category_key=row.category_key,
+                metric_key=row.metric_key,
+                display_name=definition.display_name,
+                unit=definition.unit,
+                display_value=row.display_value,
+                comparison_value=row.comparison_value,
+                direction=row.direction,
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+                data_version=row.data_version,
+            )
+        )
+
+    metric_order = {
+        definition.metric_key: index
+        for index, definition in enumerate(METRIC_DEFINITIONS)
+    }
+    metrics.sort(key=lambda item: metric_order.get(item.metric_key, 999))
+
+    categories = [
+        CategoryPercentileItem(
+            category_key=row.category_key,
+            category_score=row.category_score,
+            rank_order=row.rank_order,
+            cohort_size=row.cohort_size,
+            top_percent=row.top_percent,
+            feature_version=row.feature_version,
+        )
+        for row in category_rows
+    ]
+    category_order = {
+        "convenience": 0,
+        "safety": 1,
+        "noise": 2,
+    }
+    categories.sort(
+        key=lambda item: category_order.get(
+            item.category_key,
+            999,
+        )
+    )
+
+    return RegionPercentileResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        calculation_version=calculation_version,
+        metrics=metrics,
+        categories=categories,
+        traffic=TrafficAvailability(
+            available=False,
+            message="데이터가 없습니다.",
+        ),
+    )
+
+
 # ==================================================
 # Region Comparison
 # ==================================================
+
 
 @router.get(
     "/{region_code}/comparison",
@@ -216,8 +431,7 @@ def get_region_comparison(
     feature = (
         db.query(RegionFeature)
         .filter(
-            RegionFeature.region_code
-            == region_code,
+            RegionFeature.region_code == region_code,
         )
         .order_by(
             RegionFeature.feature_version.desc(),
@@ -236,9 +450,7 @@ def get_region_comparison(
             },
         )
 
-    feature_version = (
-        feature.feature_version
-    )
+    feature_version = feature.feature_version
 
     # ==================================================
     # Sigungu Average
@@ -246,41 +458,20 @@ def get_region_comparison(
 
     sigungu_average = (
         db.query(
-            func.avg(
-                RegionFeature.noise_score
-            ).label("noise_score"),
-
-            func.avg(
-                RegionFeature.safety_score
-            ).label("safety_score"),
-
-            func.avg(
-                RegionFeature.convenience_score
-            ).label("convenience_score"),
-
-            func.avg(
-                RegionFeature.education_score
-            ).label("education_score"),
-
-            func.avg(
-                RegionFeature.traffic_score
-            ).label("traffic_score"),
-
-            func.avg(
-                RegionFeature.base_score
-            ).label("base_score"),
+            func.avg(RegionFeature.noise_score).label("noise_score"),
+            func.avg(RegionFeature.safety_score).label("safety_score"),
+            func.avg(RegionFeature.convenience_score).label("convenience_score"),
+            func.avg(RegionFeature.education_score).label("education_score"),
+            func.avg(RegionFeature.traffic_score).label("traffic_score"),
+            func.avg(RegionFeature.base_score).label("base_score"),
         )
         .join(
             Region,
-            Region.region_code
-            == RegionFeature.region_code,
+            Region.region_code == RegionFeature.region_code,
         )
         .filter(
-            Region.sigungu_code
-            == region.sigungu_code,
-
-            RegionFeature.feature_version
-            == feature_version,
+            Region.sigungu_code == region.sigungu_code,
+            RegionFeature.feature_version == feature_version,
         )
         .one()
     )
@@ -291,33 +482,15 @@ def get_region_comparison(
 
     seoul_average = (
         db.query(
-            func.avg(
-                RegionFeature.noise_score
-            ).label("noise_score"),
-
-            func.avg(
-                RegionFeature.safety_score
-            ).label("safety_score"),
-
-            func.avg(
-                RegionFeature.convenience_score
-            ).label("convenience_score"),
-
-            func.avg(
-                RegionFeature.education_score
-            ).label("education_score"),
-
-            func.avg(
-                RegionFeature.traffic_score
-            ).label("traffic_score"),
-
-            func.avg(
-                RegionFeature.base_score
-            ).label("base_score"),
+            func.avg(RegionFeature.noise_score).label("noise_score"),
+            func.avg(RegionFeature.safety_score).label("safety_score"),
+            func.avg(RegionFeature.convenience_score).label("convenience_score"),
+            func.avg(RegionFeature.education_score).label("education_score"),
+            func.avg(RegionFeature.traffic_score).label("traffic_score"),
+            func.avg(RegionFeature.base_score).label("base_score"),
         )
         .filter(
-            RegionFeature.feature_version
-            == feature_version,
+            RegionFeature.feature_version == feature_version,
         )
         .one()
     )
@@ -325,12 +498,9 @@ def get_region_comparison(
     return RegionComparisonResponse(
         region_code=region.region_code,
         region_name=region.region_name,
-
         sigungu_code=region.sigungu_code,
         sigungu_name=region.sigungu_name,
-
         feature_version=feature_version,
-
         region=ScoreComparisonItem(
             noise_score=feature.noise_score,
             safety_score=feature.safety_score,
@@ -339,41 +509,29 @@ def get_region_comparison(
             traffic_score=feature.traffic_score,
             base_score=feature.base_score,
         ),
-
         sigungu_average=ScoreComparisonItem(
             noise_score=sigungu_average.noise_score,
             safety_score=sigungu_average.safety_score,
-            convenience_score=(
-                sigungu_average.convenience_score
-            ),
-            education_score=(
-                sigungu_average.education_score
-            ),
-            traffic_score=(
-                sigungu_average.traffic_score
-            ),
+            convenience_score=(sigungu_average.convenience_score),
+            education_score=(sigungu_average.education_score),
+            traffic_score=(sigungu_average.traffic_score),
             base_score=sigungu_average.base_score,
         ),
-
         seoul_average=ScoreComparisonItem(
             noise_score=seoul_average.noise_score,
             safety_score=seoul_average.safety_score,
-            convenience_score=(
-                seoul_average.convenience_score
-            ),
-            education_score=(
-                seoul_average.education_score
-            ),
-            traffic_score=(
-                seoul_average.traffic_score
-            ),
+            convenience_score=(seoul_average.convenience_score),
+            education_score=(seoul_average.education_score),
+            traffic_score=(seoul_average.traffic_score),
             base_score=seoul_average.base_score,
         ),
     )
 
+
 # ==================================================
 # Similar Regions
 # ==================================================
+
 
 @router.get(
     "/{region_code}/similar",
@@ -402,16 +560,13 @@ def get_similar_regions(
             },
         )
 
-    similarity_repository = (
-        SimilarityRepository()
-    )
+    similarity_repository = SimilarityRepository()
 
     # 현재 최신 Feature Version 조회
     feature = (
         db.query(RegionFeature)
         .filter(
-            RegionFeature.region_code
-            == region_code,
+            RegionFeature.region_code == region_code,
         )
         .order_by(
             RegionFeature.feature_version.desc(),
@@ -430,19 +585,15 @@ def get_similar_regions(
             },
         )
 
-    feature_version = (
-        feature.feature_version
-    )
+    feature_version = feature.feature_version
 
     model_version = "basic-v1"
 
-    rows = (
-        similarity_repository.get_similar_regions(
-            db=db,
-            region_code=region_code,
-            feature_version=feature_version,
-            model_version=model_version,
-        )
+    rows = similarity_repository.get_similar_regions(
+        db=db,
+        region_code=region_code,
+        feature_version=feature_version,
+        model_version=model_version,
     )
 
     if not rows:
@@ -451,10 +602,7 @@ def get_similar_regions(
             detail={
                 "error": {
                     "code": "SIMILARITY_NOT_FOUND",
-                    "message": (
-                        "해당 지역의 유사도 데이터를 "
-                        "찾을 수 없습니다."
-                    ),
+                    "message": ("해당 지역의 유사도 데이터를 " "찾을 수 없습니다."),
                 }
             },
         )
@@ -470,18 +618,12 @@ def get_similar_regions(
 
         similar_regions.append(
             SimilarRegionItem(
-                region_code=(
-                    similarity.similar_region_code
-                ),
-                region_name=(
-                    similar_region_name
-                ),
+                region_code=(similarity.similar_region_code),
+                region_name=(similar_region_name),
                 sigungu_code=sigungu_code,
                 sigungu_name=sigungu_name,
                 rank=similarity.rank_order,
-                similarity_score=(
-                    similarity.similarity_score
-                ),
+                similarity_score=(similarity.similarity_score),
             )
         )
 
@@ -493,9 +635,71 @@ def get_similar_regions(
         similar_regions=similar_regions,
     )
 
+
+# ==================================================
+# Region Recommendations
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/recommendations",
+    response_model=RegionRecommendationResponse,
+)
+def get_region_recommendations(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = (
+        db.query(Region)
+        .filter(Region.region_code == region_code)
+        .first()
+    )
+
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    feature = (
+        db.query(RegionFeature)
+        .filter(RegionFeature.region_code == region_code)
+        .order_by(RegionFeature.feature_version.desc())
+        .first()
+    )
+
+    if feature is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "FEATURE_NOT_FOUND",
+                    "message": "해당 지역의 노른점수를 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    return RegionRecommendationResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        feature_version=feature.feature_version,
+        recommendations=RegionRecommendationBuilder.build(
+            db=db,
+            region_code=region_code,
+            feature_version=feature.feature_version,
+        ),
+    )
+
+
 # ==================================================
 # Housing Visualization
 # ==================================================
+
 
 @router.get(
     "/{region_code}/housing/visualization",
@@ -524,11 +728,9 @@ def get_housing_visualization(
             },
         )
 
-    result = (
-        HousingVisualizationBuilder.build(
-            db=db,
-            region_code=region_code,
-        )
+    result = HousingVisualizationBuilder.build(
+        db=db,
+        region_code=region_code,
     )
 
     return HousingVisualizationResponse(
@@ -538,14 +740,61 @@ def get_housing_visualization(
         data_period_end="2025-07",
         housing=result["region"],
         seoul_average={
-            "officetel": (
-                result["seoul"]["officetel"]["average"]
-            ),
-            "rowhouse": (
-                result["seoul"]["rowhouse"]["average"]
-            ),
-            "apartment": (
-                result["seoul"]["apartment"]["average"]
-            ),
+            "officetel": (result["seoul"]["officetel"]["average"]),
+            "rowhouse": (result["seoul"]["rowhouse"]["average"]),
+            "apartment": (result["seoul"]["apartment"]["average"]),
         },
+    )
+
+
+# ==================================================
+# Population Visualization
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/population/visualization",
+    response_model=PopulationVisualizationResponse,
+)
+def get_population_visualization(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = (
+        db.query(Region)
+        .filter(Region.region_code == region_code)
+        .first()
+    )
+
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    result = PopulationVisualizationBuilder.build(
+        db=db,
+        region_code=region_code,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "POPULATION_DATA_NOT_FOUND",
+                    "message": "내·외국인 인구 데이터가 아직 준비되지 않았습니다.",
+                }
+            },
+        )
+
+    return PopulationVisualizationResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        **result,
     )

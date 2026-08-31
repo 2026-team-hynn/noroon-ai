@@ -6,11 +6,9 @@ from app.core.constants.metric import MetricKey
 
 class FeatureNormalizer:
     REVERSE_METRICS = {
-        MetricKey.NOISE_COMPLAINT_COUNT,
-        MetricKey.NOISE_CONSTRUCTION_SITE_COUNT,
-        MetricKey.FLOOD_EVENT_COUNT,
-        MetricKey.BUS_MORNING_PASSENGER,
-        MetricKey.BUS_EVENING_PASSENGER,
+        MetricKey.NOISE_COMPLAINT_COUNT_PER_AREA,
+        MetricKey.NOISE_CONSTRUCTION_SITE_COUNT_PER_AREA,
+        MetricKey.FLOOD_EVENT_COUNT_PER_AREA,
     }
 
     LOG_METRICS = {
@@ -18,6 +16,10 @@ class FeatureNormalizer:
         MetricKey.CONVENIENCE_FACILITY_COUNT_PER_AREA,
         MetricKey.MEDICAL_FACILITY_COUNT_PER_AREA,
         MetricKey.EDUCATION_LEISURE_FACILITY_COUNT_PER_AREA,
+        MetricKey.CCTV_COUNT_PER_AREA,
+        MetricKey.NOISE_COMPLAINT_COUNT_PER_AREA,
+        MetricKey.NOISE_CONSTRUCTION_SITE_COUNT_PER_AREA,
+        MetricKey.FLOOD_EVENT_COUNT_PER_AREA,
     }
 
     def normalize(

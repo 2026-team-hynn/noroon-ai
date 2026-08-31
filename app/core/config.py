@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     SEOUL_DISTRICT_API_KEY: str = ""
 
     GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_FILE_SEARCH_STORE_NAME: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_FILE_SEARCH_STORE_NAME: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

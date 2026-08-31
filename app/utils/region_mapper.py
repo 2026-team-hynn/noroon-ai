@@ -1,7 +1,6 @@
 from sqlalchemy.orm import Session
 
 from app.models.region import Region
-
 from app.models.region_mapping import RegionMapping
 
 class RegionMapper:
@@ -94,6 +93,22 @@ class RegionMapper:
             return None
 
         return mapping.region_code
+
+    @staticmethod
+    def find_region_code_by_region_code(
+        db: Session,
+        region_code: str,
+    ) -> str | None:
+        region = (
+            db.query(Region)
+            .filter(Region.region_code == region_code)
+            .first()
+        )
+
+        if region is None:
+            return None
+
+        return region.region_code
 
     @staticmethod
     def find_region_by_legal_dong_code(

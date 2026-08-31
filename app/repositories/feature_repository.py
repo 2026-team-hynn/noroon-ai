@@ -45,13 +45,9 @@ class FeatureRepository:
             "convenience_score"
         ]
 
-        entity.education_score = feature[
-            "education_score"
-        ]
+        entity.education_score = None
 
-        entity.traffic_score = feature[
-            "traffic_score"
-        ]
+        entity.traffic_score = None
 
         entity.base_score = feature[
             "base_score"

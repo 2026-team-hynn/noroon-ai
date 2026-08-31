@@ -31,6 +31,7 @@ class PopulationCollector:
         admm_codes: list[str],
         srch_fr_ym: str,
         srch_to_ym: str,
+        reg_se_cd: str = "1",
         num_of_rows: int = 100,
     ) -> list[dict]:
 
@@ -49,6 +50,7 @@ class PopulationCollector:
         print(
             f"[POPULATION] collection started "
             f"requested={total_count}, "
+            f"reg_se_cd={reg_se_cd}, "
             f"workers={self.MAX_WORKERS}",
             flush=True,
         )
@@ -64,6 +66,7 @@ class PopulationCollector:
                     srch_fr_ym=srch_fr_ym,
                     srch_to_ym=srch_to_ym,
                     level="7",
+                    reg_se_cd=reg_se_cd,
                     num_of_rows=num_of_rows,
                 )
 
@@ -144,6 +147,7 @@ class PopulationCollector:
                             default_admm_cd=(
                                 result_code
                             ),
+                            reg_se_cd=reg_se_cd,
                         )
                     )
 
@@ -163,6 +167,7 @@ class PopulationCollector:
         self,
         row: dict,
         default_admm_cd: str,
+        reg_se_cd: str,
     ) -> dict:
 
         normalized_row = {
@@ -177,6 +182,13 @@ class PopulationCollector:
                 row.get(
                     "statsYm",
                     "",
+                )
+            ).strip(),
+
+            "reg_se_cd": str(
+                row.get(
+                    "regSeCd",
+                    reg_se_cd,
                 )
             ).strip(),
 

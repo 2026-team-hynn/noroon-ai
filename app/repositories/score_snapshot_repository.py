@@ -53,13 +53,9 @@ class ScoreSnapshotRepository:
             "convenience_score"
         ]
 
-        entity.education_score = snapshot[
-            "education_score"
-        ]
+        entity.education_score = None
 
-        entity.traffic_score = snapshot[
-            "traffic_score"
-        ]
+        entity.traffic_score = None
 
         entity.base_score = snapshot[
             "base_score"

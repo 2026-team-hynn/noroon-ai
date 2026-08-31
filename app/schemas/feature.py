@@ -1,9 +1,26 @@
+from typing import Literal
+
+from typing import Literal
+
 from pydantic import BaseModel
+from pydantic import Field
+from pydantic import Field
 
 
 # ==================================================
 # Feature
 # ==================================================
+
+class RegionListItem(BaseModel):
+    region_code: str
+    region_name: str
+    sigungu_code: str
+    sigungu_name: str | None
+
+
+class RegionListResponse(BaseModel):
+    regions: list[RegionListItem]
+
 
 class FeatureResponse(BaseModel):
     region_code: str
@@ -13,8 +30,8 @@ class FeatureResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
 
     base_score: float
 
@@ -33,10 +50,66 @@ class RegionScoreResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
 
     base_score: float
+
+
+# ==================================================
+# Percentile Snapshot
+# ==================================================
+
+class MetricPercentileItem(BaseModel):
+    category_key: str
+    metric_key: str
+    display_name: str
+    unit: str
+    display_value: float
+    comparison_value: float
+    direction: str
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    data_version: str
+
+
+class CategoryPercentileItem(BaseModel):
+    category_key: str
+    category_score: float
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    feature_version: str
+
+
+class TrafficAvailability(BaseModel):
+    available: bool
+    message: str
+
+
+class RegionPercentileResponse(BaseModel):
+    region_code: str
+    region_name: str
+    calculation_version: str
+    metrics: list[MetricPercentileItem]
+    categories: list[CategoryPercentileItem]
+    traffic: TrafficAvailability
+
+
+# ==================================================
+# Gemini Region Summary
+# ==================================================
+
+class RegionSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=1, max_length=3)
+
+
+class RegionSummaryResponse(BaseModel):
+    summary_type: Literal["single", "comparison"]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
 
 
 # ==================================================
@@ -73,6 +146,42 @@ class HousingVisualizationResponse(BaseModel):
 
 
 # ==================================================
+# Population Visualization
+# ==================================================
+
+class PopulationVisualizationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+
+    total: float
+    domestic: float
+    foreign: float
+    domestic_ratio: float
+    foreign_ratio: float
+
+
+# ==================================================
+# Region Recommendations
+# ==================================================
+
+class RegionRecommendationItem(BaseModel):
+    region_code: str
+    region_name: str
+    rank: int
+    base_score: float
+    comparison_value: float | None
+    difference: float | None
+
+
+class RegionRecommendationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    feature_version: str
+    recommendations: dict[str, list[RegionRecommendationItem]]
+
+
+# ==================================================
 # Region Comparison
 # ==================================================
 
@@ -80,8 +189,8 @@ class ScoreComparisonItem(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float
-    traffic_score: float
+    education_score: float | None
+    traffic_score: float | None
     base_score: float
 
 
