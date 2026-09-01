@@ -52,3 +52,20 @@ def test_population_domestic_and_foreign_counts() -> None:
     assert metrics[MetricKey.POPULATION_FOREIGN] == 65
     assert metrics[MetricKey.POPULATION_DOMESTIC_RATIO] == 93.5
     assert metrics[MetricKey.POPULATION_FOREIGN_RATIO] == 6.5
+
+
+def test_population_ratios_are_recalculated_after_region_split() -> None:
+    metrics = {
+        MetricKey.POPULATION_TOTAL: 100.0,
+        MetricKey.POPULATION_DOMESTIC: 93.5,
+        MetricKey.POPULATION_FOREIGN: 6.5,
+        MetricKey.POPULATION_AGE_00_09: 10.0,
+        MetricKey.POPULATION_AGE_10_19: 10.0,
+    }
+    split_metrics = {key: value / 10 for key, value in metrics.items()}
+
+    PopulationPipeline._recalculate_ratios(split_metrics)
+
+    assert split_metrics[MetricKey.POPULATION_DOMESTIC_RATIO] == 93.5
+    assert split_metrics[MetricKey.POPULATION_FOREIGN_RATIO] == 6.5
+    assert split_metrics[MetricKey.POPULATION_AGE_UNDER_20_RATIO] == 20

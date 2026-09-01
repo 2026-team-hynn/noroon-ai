@@ -37,7 +37,6 @@ logger = get_logger(__name__)
 
 
 class PopulationPipeline:
-
     DATASET_CODE = DatasetCode.POPULATION
 
     RAW_METRIC_KEY = "population_raw"
@@ -51,7 +50,6 @@ class PopulationPipeline:
         stats_ym: str,
         admm_codes: list[str],
     ) -> None:
-
         logger.info("===== Population Pipeline Started =====")
 
         collected_rows = cls._load_raw_data(
@@ -81,7 +79,6 @@ class PopulationPipeline:
         stats_ym: str,
         admm_codes: list[str],
     ) -> list[dict]:
-
         cached_rows = RawDatasetRepository.find_by_dataset_and_period(
             db=db,
             dataset_code=cls.DATASET_CODE,
@@ -103,24 +100,15 @@ class PopulationPipeline:
             "Population raw cache (stats_ym=%s total=%s by_registration=%s)",
             stats_ym,
             len(cached_rows),
-            {
-                code: len(cached_codes_by_reg[code])
-                for code in cls.REQUIRED_REG_SE_CDS
-            },
+            {code: len(cached_codes_by_reg[code]) for code in cls.REQUIRED_REG_SE_CDS},
         )
 
         collector = PopulationCollector()
         rows = []
-        target_codes = {
-            str(code).strip()
-            for code in admm_codes
-            if str(code).strip()
-        }
+        target_codes = {str(code).strip() for code in admm_codes if str(code).strip()}
 
         for reg_se_cd in cls.REQUIRED_REG_SE_CDS:
-            missing_codes = sorted(
-                target_codes - cached_codes_by_reg[reg_se_cd]
-            )
+            missing_codes = sorted(target_codes - cached_codes_by_reg[reg_se_cd])
 
             if not missing_codes:
                 continue
@@ -140,7 +128,7 @@ class PopulationPipeline:
             )
 
         logger.info(
-            "Population collection completed " "(rows=%s)",
+            "Population collection completed (rows=%s)",
             len(rows),
         )
 
@@ -149,7 +137,6 @@ class PopulationPipeline:
         saved_count = 0
 
         for row in rows:
-
             admm_cd = str(
                 row.get(
                     "admm_cd",
@@ -192,7 +179,6 @@ class PopulationPipeline:
                 "90_99",
                 "100_plus",
             ):
-
                 payload[f"MALE_{age_key}"] = row.get(
                     f"male_{age_key}",
                     0,
@@ -218,7 +204,7 @@ class PopulationPipeline:
         db.commit()
 
         logger.info(
-            "Population raw data saved " "(rows=%s)",
+            "Population raw data saved (rows=%s)",
             saved_count,
         )
 
@@ -230,7 +216,6 @@ class PopulationPipeline:
         db: Session,
         stats_ym: str,
     ) -> None:
-
         raw_rows = RawDatasetRepository.find_by_dataset_and_period(
             db=db,
             dataset_code=cls.DATASET_CODE,
@@ -240,7 +225,7 @@ class PopulationPipeline:
         )
 
         logger.info(
-            "Population raw data loaded " "(rows=%s)",
+            "Population raw data loaded (rows=%s)",
             len(raw_rows),
         )
 
@@ -264,7 +249,6 @@ class PopulationPipeline:
                 raw_payloads_by_admm[admm_cd][reg_se_cd] = payload
 
         for admm_cd, payloads_by_reg in raw_payloads_by_admm.items():
-
             payload = payloads_by_reg.get("1")
             if payload is None:
                 logger.warning(
@@ -274,7 +258,6 @@ class PopulationPipeline:
                 failed_count += 1
                 continue
 
-
             district_row = {
                 "DONG_ID": admm_cd,
                 "DONG_NM": payload.get("DONG_NM"),
@@ -283,16 +266,14 @@ class PopulationPipeline:
             }
 
             try:
-
                 mapping = get_region_mapping_for_district(
                     region_mapping,
                     district_row,
                 )
 
             except KeyError as e:
-
                 logger.warning(
-                    "Population region mapping failed " "(ADMM_CD=%s): %s",
+                    "Population region mapping failed (ADMM_CD=%s): %s",
                     admm_cd,
                     e,
                 )
@@ -318,12 +299,10 @@ class PopulationPipeline:
             )
 
             for region_code in region_codes:
-
                 for (
                     metric_key,
                     metric_value,
                 ) in metrics.items():
-
                     region_metric_rows[region_code][metric_key] += (
                         metric_value / region_count
                     )
@@ -336,9 +315,10 @@ class PopulationPipeline:
             region_code,
             metrics,
         ) in region_metric_rows.items():
-
             if not metrics:
                 continue
+
+            cls._recalculate_ratios(metrics)
 
             PopulationCleanedDatasetService.save_region_metrics(
                 db=db,
@@ -360,12 +340,52 @@ class PopulationPipeline:
         )
 
     @staticmethod
+    def _recalculate_ratios(metrics: dict[str, float]) -> None:
+        total = metrics.get(MetricKey.POPULATION_TOTAL, 0.0)
+        if total <= 0:
+            return
+
+        grouped_ages = {
+            MetricKey.POPULATION_AGE_UNDER_20_RATIO: (
+                MetricKey.POPULATION_AGE_00_09,
+                MetricKey.POPULATION_AGE_10_19,
+            ),
+            MetricKey.POPULATION_AGE_20_39_RATIO: (
+                MetricKey.POPULATION_AGE_20_29,
+                MetricKey.POPULATION_AGE_30_39,
+            ),
+            MetricKey.POPULATION_AGE_40_59_RATIO: (
+                MetricKey.POPULATION_AGE_40_49,
+                MetricKey.POPULATION_AGE_50_59,
+            ),
+            MetricKey.POPULATION_AGE_60_79_RATIO: (
+                MetricKey.POPULATION_AGE_60_69,
+                MetricKey.POPULATION_AGE_70_79,
+            ),
+            MetricKey.POPULATION_AGE_80_PLUS_RATIO: (
+                MetricKey.POPULATION_AGE_80_89,
+                MetricKey.POPULATION_AGE_90_99,
+                MetricKey.POPULATION_AGE_100_PLUS,
+            ),
+        }
+
+        for ratio_key, source_keys in grouped_ages.items():
+            metrics[ratio_key] = (
+                sum(metrics.get(key, 0.0) for key in source_keys) / total * 100
+            )
+
+        domestic = metrics.get(MetricKey.POPULATION_DOMESTIC)
+        foreign = metrics.get(MetricKey.POPULATION_FOREIGN)
+        if domestic is not None and foreign is not None:
+            metrics[MetricKey.POPULATION_DOMESTIC_RATIO] = domestic / total * 100
+            metrics[MetricKey.POPULATION_FOREIGN_RATIO] = foreign / total * 100
+
+    @staticmethod
     def _build_metrics(
         payload: dict,
         resident_payload: dict | None = None,
         overseas_payload: dict | None = None,
     ) -> dict[str, float]:
-
         metrics = {
             MetricKey.POPULATION_TOTAL: (
                 float(
@@ -447,7 +467,6 @@ class PopulationPipeline:
             age_key,
             metric_key,
         ) in age_keys:
-
             male = float(
                 payload.get(
                     f"MALE_{age_key}",
@@ -499,9 +518,8 @@ class PopulationPipeline:
                 )
 
         if resident_payload is not None and overseas_payload is not None:
-            domestic = (
-                float(resident_payload.get("TOTAL", 0) or 0)
-                + float(overseas_payload.get("TOTAL", 0) or 0)
+            domestic = float(resident_payload.get("TOTAL", 0) or 0) + float(
+                overseas_payload.get("TOTAL", 0) or 0
             )
             foreign = max(total - domestic, 0.0)
 
@@ -509,11 +527,7 @@ class PopulationPipeline:
             metrics[MetricKey.POPULATION_FOREIGN] = foreign
 
             if total > 0:
-                metrics[MetricKey.POPULATION_DOMESTIC_RATIO] = (
-                    domestic / total * 100
-                )
-                metrics[MetricKey.POPULATION_FOREIGN_RATIO] = (
-                    foreign / total * 100
-                )
+                metrics[MetricKey.POPULATION_DOMESTIC_RATIO] = domestic / total * 100
+                metrics[MetricKey.POPULATION_FOREIGN_RATIO] = foreign / total * 100
 
         return metrics
