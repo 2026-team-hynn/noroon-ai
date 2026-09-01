@@ -112,6 +112,31 @@ class RegionSummaryResponse(BaseModel):
     data_warning: bool
 
 
+class RegionCategorySummaryRequest(BaseModel):
+    region_code: str
+    categories: list[Literal[
+        "convenience", "safety", "noise", "population", "traffic"
+    ]] | None = None
+
+
+class RegionCategorySummaryItem(BaseModel):
+    category_key: Literal[
+        "convenience", "safety", "noise", "population", "traffic"
+    ]
+    title: str
+    available: bool
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class RegionCategorySummaryResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+    summaries: list[RegionCategorySummaryItem]
+
+
 # ==================================================
 # Housing Visualization
 # ==================================================

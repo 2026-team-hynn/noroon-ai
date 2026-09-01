@@ -69,6 +69,7 @@ from app.schemas.feature import (
     TrafficAvailability,
 )
 from app.schemas.feature import RegionSummaryRequest, RegionSummaryResponse
+from app.schemas.feature import RegionCategorySummaryRequest, RegionCategorySummaryResponse
 from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
 
 router = APIRouter(
@@ -101,6 +102,28 @@ def create_region_ai_summary(
         mentioned_metrics=result.mentioned_metrics,
         data_warning=result.data_warning,
     )
+
+
+@router.post(
+    "/ai-summary/categories",
+    response_model=RegionCategorySummaryResponse,
+)
+def create_region_category_ai_summary(
+    request: RegionCategorySummaryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        result = GeminiSummaryService().build_category_summaries(
+            db=db,
+            region_code=request.region_code,
+            categories=request.categories,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RegionCategorySummaryResponse(**result)
 
 
 # ==================================================
