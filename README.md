@@ -85,7 +85,7 @@ python -m app.batch.bootstrap --profile test
 python -m app.batch.bootstrap --profile test --dry-run
 ```
 
-모든 외부 데이터 수집과 Feature, 점수, 유사도 계산은 다음 명령으로 실행합니다.
+모든 외부 데이터 수집과 Feature, 점수, 백분위, 유사도 계산은 다음 명령으로 실행합니다.
 
 ```bash
 python -m app.batch.bootstrap --profile full
@@ -99,12 +99,23 @@ python -m app.batch.bootstrap --profile full
 python -m app.batch.bootstrap --profile full --skip-init
 ```
 
-유사도 데이터만 다시 계산할 때는 다음 명령을 실행합니다:
-python -m app.batch.calculate_similarity
+유사도 데이터만 다시 계산할 때는 다음 명령을 실행합니다.
 
-이 단계는 FEATURE_VERSION, DATA_VERSION, POPULATION_DATA_VERSION,
-MODEL_VERSION, SIMILARITY_TOP_N 설정을 사용합니다. 동일한 Feature/Model
-버전으로 재실행하면 기존 결과를 교체합니다.
+    python -m app.batch.calculate_similarity
+
+백분위 스냅샷만 다시 계산할 때는 다음 명령을 실행합니다.
+
+    python -m app.batch.build_percentile_snapshots
+
+기존 데이터가 있는 팀원·배포 환경에서 percentile 기능을 처음 적용할 때는
+스키마를 먼저 올린 다음 스냅샷을 생성합니다.
+
+    python -m alembic upgrade head
+    python -m app.batch.build_percentile_snapshots
+
+전체 배치는 FEATURE_VERSION, DATA_VERSION, POPULATION_DATA_VERSION,
+MODEL_VERSION, SIMILARITY_TOP_N 설정을 사용합니다. 동일한 버전으로
+재실행하면 기존 파생 데이터를 교체합니다.
 
 운영 배포 시에는 서버 시작 명령에 전체 수집 배치를 결합하지 않습니다. 스키마 및
 기준 데이터 초기화는 배포당 한 번 실행하고, 전체 수집은 별도 작업이나 스케줄러에서

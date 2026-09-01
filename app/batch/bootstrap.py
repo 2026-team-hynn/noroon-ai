@@ -9,6 +9,9 @@ Examples:
 import argparse
 from collections.abc import Callable
 
+from app.batch.build_percentile_snapshots import (
+    run as build_percentile_snapshots,
+)
 from app.batch.build_region_feature import main as build_region_feature
 from app.batch.build_score_snapshot import main as build_score_snapshot
 from app.batch.calculate_similarity import main as calculate_similarity
@@ -42,6 +45,10 @@ FULL_STEPS: list[Step] = [
     ("load housing data", load_housing_data),
     ("build region features", build_region_feature),
     ("build score snapshots", build_score_snapshot),
+    (
+        "build percentile snapshots",
+        lambda: build_percentile_snapshots(settings.FEATURE_VERSION),
+    ),
     ("calculate region similarities", calculate_similarity),
 ]
 
