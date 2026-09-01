@@ -10,6 +10,7 @@ from app.feature.feature_normalizer import FeatureNormalizer
 from app.models.cleaned_dataset_value import (
     CleanedDatasetValue,
 )
+from app.models.region import Region
 
 
 class FeatureBuilder:
@@ -51,13 +52,20 @@ class FeatureBuilder:
         self,
         db: Session,
     ) -> list[dict]:
-
-        region_codes = db.query(CleanedDatasetValue.region_code).distinct().all()
+        region_codes = (
+            db.query(CleanedDatasetValue.region_code)
+            .join(
+                Region,
+                Region.region_code == CleanedDatasetValue.region_code,
+            )
+            .filter(Region.sido_code == "11")
+            .distinct()
+            .all()
+        )
 
         features = []
 
         for (region_code,) in region_codes:
-
             noise_score = self._calculate_noise_score(
                 db=db,
                 region_code=region_code,
@@ -100,7 +108,6 @@ class FeatureBuilder:
         db: Session,
         region_code: str,
     ) -> Decimal:
-
         metrics = CATEGORY_METRIC_WEIGHTS["noise"]
 
         return self._calculate_category_score(
@@ -118,7 +125,6 @@ class FeatureBuilder:
         db: Session,
         region_code: str,
     ) -> Decimal:
-
         metrics = CATEGORY_METRIC_WEIGHTS["safety"]
 
         return self._calculate_category_score(
@@ -136,7 +142,6 @@ class FeatureBuilder:
         db: Session,
         region_code: str,
     ) -> Decimal:
-
         metrics = CATEGORY_METRIC_WEIGHTS["convenience"]
 
         return self._calculate_category_score(
@@ -155,11 +160,9 @@ class FeatureBuilder:
         region_code: str,
         metric_weights: dict[str, Decimal],
     ) -> Decimal:
-
         weighted_scores: list[tuple[Decimal, Decimal]] = []
 
         for metric_key, weight in metric_weights.items():
-
             item = (
                 db.query(CleanedDatasetValue)
                 .filter(
@@ -203,7 +206,6 @@ class FeatureBuilder:
         db: Session,
         item: CleanedDatasetValue,
     ) -> Decimal:
-
         min_value, max_value = (
             db.query(
                 func.min(CleanedDatasetValue.metric_value),
@@ -233,7 +235,6 @@ class FeatureBuilder:
         safety_score: Decimal,
         convenience_score: Decimal,
     ) -> Decimal:
-
         scores = [
             noise_score,
             safety_score,

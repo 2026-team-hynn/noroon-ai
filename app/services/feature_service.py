@@ -5,7 +5,6 @@ from app.repositories.feature_repository import FeatureRepository
 
 
 class FeatureService:
-
     def __init__(self):
         self.builder = FeatureBuilder()
         self.repository = FeatureRepository()
@@ -15,9 +14,13 @@ class FeatureService:
         db: Session,
         feature_version: str,
     ) -> int:
-
         features = self.builder.build(
             db=db,
+        )
+
+        self.repository.delete_by_version(
+            db=db,
+            feature_version=feature_version,
         )
 
         for feature in features:
