@@ -8,6 +8,21 @@ from app.models.region_similarity import (
 
 class SimilarityRepository:
 
+    def delete_version(
+        self,
+        db: Session,
+        feature_version: str,
+        model_version: str,
+    ) -> int:
+        return (
+            db.query(RegionSimilarity)
+            .filter(
+                RegionSimilarity.feature_version == feature_version,
+                RegionSimilarity.model_version == model_version,
+            )
+            .delete(synchronize_session=False)
+        )
+
     # ==================================================
     # Upsert
     # ==================================================

@@ -48,6 +48,9 @@ class MetricKey:
     # Traffic
     BUS_MORNING_PASSENGER = "bus_morning_passenger"
     BUS_EVENING_PASSENGER = "bus_evening_passenger"
+    COMMUTE_BUS_PASSENGER_DENSITY = (
+        "commute_bus_passenger_density"
+    )
 
     # Population
     POPULATION_TOTAL = "population_total"

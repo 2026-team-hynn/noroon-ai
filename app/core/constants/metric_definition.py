@@ -98,6 +98,16 @@ METRIC_DEFINITIONS = (
         Decimal("0.60"),
     ),
     MetricDefinition(
+        "traffic",
+        MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+        MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+        MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+        "출퇴근 시간대 버스 이용 밀도",
+        "passengers_per_km2",
+        "higher_is_better",
+        Decimal("1.00"),
+    ),
+    MetricDefinition(
         "population",
         MetricKey.POPULATION_AGE_UNDER_20_RATIO,
         MetricKey.POPULATION_AGE_UNDER_20_RATIO,
@@ -156,5 +166,5 @@ CATEGORY_METRIC_WEIGHTS = {
         for definition in METRIC_DEFINITIONS
         if definition.category_key == category_key and definition.weight is not None
     }
-    for category_key in ("convenience", "safety", "noise")
+    for category_key in ("convenience", "safety", "noise", "traffic")
 }

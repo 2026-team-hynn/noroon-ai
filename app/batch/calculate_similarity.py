@@ -1,10 +1,14 @@
 from app.core.database import SessionLocal
-from app.similarity.similarity_service import (
+from app.services.similarity_service import (
     SimilarityService,
 )
 
 
-DATA_VERSION = "v1"
+FEATURE_VERSION = "2026.08"
+HOUSING_DATA_VERSION = "2025"
+POPULATION_DATA_VERSION = "202607"
+MODEL_VERSION = "basic-v1"
+TOP_N = 10
 
 
 def main() -> None:
@@ -13,10 +17,18 @@ def main() -> None:
     try:
         service = SimilarityService()
 
-        service.calculate(
+        saved_count = service.build(
             db=db,
-            data_version=DATA_VERSION,
+            feature_version=FEATURE_VERSION,
+            housing_data_version=HOUSING_DATA_VERSION,
+            population_data_version=POPULATION_DATA_VERSION,
+            model_version=MODEL_VERSION,
+            top_n=TOP_N,
         )
+
+        print("===== region similarity =====")
+        print(f"saved_similarity_count={saved_count}")
+        print("=============================")
 
     finally:
         db.close()

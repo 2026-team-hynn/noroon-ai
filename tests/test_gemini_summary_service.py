@@ -48,10 +48,10 @@ def test_category_summary_endpoint_supports_selected_categories(
             "summaries": [{
                 "category_key": "traffic",
                 "title": "교통",
-                "available": False,
-                "summary": "지하철 이용가능 호선 수 데이터가 없습니다.",
-                "mentioned_metrics": [],
-                "data_warning": True,
+                "available": True,
+                "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+                "mentioned_metrics": ["commute_bus_passenger_density"],
+                "data_warning": False,
             }],
         },
     )
@@ -62,4 +62,12 @@ def test_category_summary_endpoint_supports_selected_categories(
     )
 
     assert response.status_code == 200
-    assert response.json()["summaries"][0]["available"] is False
+    assert response.json()["summaries"][0]["available"] is True
+
+
+def test_metric_display_names_are_normalized_to_metric_keys() -> None:
+    result = GeminiSummaryService._normalize_mentioned_metrics(
+        ["출퇴근 시간대 버스 이용 밀도"]
+    )
+
+    assert result == ["commute_bus_passenger_density"]

@@ -42,3 +42,23 @@ def test_higher_cctv_density_gets_higher_score() -> None:
 
     assert low_density == Decimal("0.00")
     assert high_density == Decimal("100.00")
+
+
+def test_higher_commute_bus_density_gets_higher_score() -> None:
+    normalizer = FeatureNormalizer()
+
+    low_density = normalizer.normalize(
+        metric_key=MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+        value=Decimal("100"),
+        min_value=Decimal("100"),
+        max_value=Decimal("10000"),
+    )
+    high_density = normalizer.normalize(
+        metric_key=MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+        value=Decimal("10000"),
+        min_value=Decimal("100"),
+        max_value=Decimal("10000"),
+    )
+
+    assert low_density == Decimal("0.00")
+    assert high_density == Decimal("100.00")

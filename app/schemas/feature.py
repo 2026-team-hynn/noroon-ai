@@ -1,9 +1,6 @@
 from typing import Literal
 
-from typing import Literal
-
 from pydantic import BaseModel
-from pydantic import Field
 from pydantic import Field
 
 
@@ -30,10 +27,31 @@ class FeatureResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float | None
-    traffic_score: float | None
+    traffic_score: float
 
     base_score: float
+
+
+class CategoryScoreDetail(BaseModel):
+    region_score: float
+    sigungu_average_score: float
+    seoul_average_score: float
+
+
+class RegionDetailScores(BaseModel):
+    convenience: CategoryScoreDetail
+    safety: CategoryScoreDetail
+    noise: CategoryScoreDetail
+    traffic: CategoryScoreDetail
+
+
+class RegionDetailResponse(BaseModel):
+    region_code: str
+    region_name: str
+    sigungu_code: str
+    sigungu_name: str | None
+    feature_version: str
+    scores: RegionDetailScores
 
 
 # ==================================================
@@ -50,8 +68,7 @@ class RegionScoreResponse(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float | None
-    traffic_score: float | None
+    traffic_score: float
 
     base_score: float
 
@@ -214,8 +231,7 @@ class ScoreComparisonItem(BaseModel):
     noise_score: float
     safety_score: float
     convenience_score: float
-    education_score: float | None
-    traffic_score: float | None
+    traffic_score: float
     base_score: float
 
 

@@ -89,7 +89,8 @@ class GeminiSummaryService:
         task_type = "single_summary" if len(region_codes) == 1 else "comparison_summary"
         prompt = (
             "업로드된 Noroon 지역 요약 규칙을 반드시 따른다. "
-            "입력 JSON의 데이터 외 사실을 만들지 말고, 교통 데이터 없음은 언급하지 않는다. "
+            "입력 JSON의 데이터 외 사실을 만들지 않는다. "
+            "교통은 출퇴근 시간대 버스 이용 밀도만 해석하며 혼잡도·노선 수·지하철 접근성을 추정하지 않는다. "
             "이 요약은 수치·순위 나열이 아니라 객관 데이터로 지역 성격을 풀어 쓰는 글이다. "
             "같은 지표 또는 카테고리가 강점인 지역은 반드시 묶어 말한다. "
             "예를 들어 두 지역의 CCTV가 모두 높으면 각 지역을 따로 반복하지 말고 "
@@ -103,7 +104,11 @@ class GeminiSummaryService:
         )
         for attempt in range(self.MAX_RETRY_COUNT):
             try:
-                return self._generate_structured(prompt, GeminiSummaryOutput)
+                output = self._generate_structured(prompt, GeminiSummaryOutput)
+                output.mentioned_metrics = self._normalize_mentioned_metrics(
+                    output.mentioned_metrics
+                )
+                return output
             except Exception as exc:
                 is_rate_limited = "RESOURCE_EXHAUSTED" in str(exc)
                 if not is_rate_limited or attempt == self.MAX_RETRY_COUNT - 1:
@@ -130,7 +135,7 @@ class GeminiSummaryService:
         payload = self._build_payload(db=db, region_codes=[region_code])
         region_payload = payload["regions"][0]
         summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
-        gemini_categories = [key for key in selected_categories if key != "traffic"]
+        gemini_categories = list(selected_categories)
 
         if gemini_categories:
             if not settings.GEMINI_API_KEY or not settings.GEMINI_FILE_SEARCH_STORE_NAME:
@@ -155,6 +160,7 @@ class GeminiSummaryService:
                 "업로드된 Noroon 지역 요약 규칙을 반드시 따른다. "
                 "각 category_key마다 1~2문장 한국어 요약을 만들고 다른 카테고리 이야기를 섞지 않는다. "
                 "입력 JSON 외 사실을 만들지 않는다. 소음은 공사 환경 안정성·소음 환경 쾌적성으로 긍정적으로 표현한다. "
+                "교통은 출퇴근 시간대 버스 이용 밀도로만 설명하며 혼잡도·노선 수·지하철 접근성을 추정하지 않는다. "
                 "정확한 숫자, 퍼센트, 순위, 단위를 절대 문장에 쓰지 말고 '많은 편', '적은 편', '높은 편'처럼 풀어 쓴다. "
                 "카테고리마다 가장 의미 있는 지표를 최대 2개만 언급한다. "
                 "인구는 population_highlight 하나만 언급한다. 응답은 지정 JSON 스키마만 반환한다.\n"
@@ -168,13 +174,14 @@ class GeminiSummaryService:
                 )
             except Exception as exc:
                 raise GeminiSummaryError("Gemini 카테고리 요약 생성에 실패했습니다.") from exc
+            for item in output.summaries:
+                item.mentioned_metrics = self._normalize_mentioned_metrics(
+                    item.mentioned_metrics
+                )
             summaries_by_category = {item.category_key: item for item in output.summaries}
 
         summaries = []
         for category_key in selected_categories:
-            if category_key == "traffic":
-                summaries.append({"category_key": "traffic", "title": "교통", "available": False, "summary": "지하철 이용가능 호선 수 데이터가 없습니다.", "mentioned_metrics": [], "data_warning": True})
-                continue
             item = summaries_by_category.get(category_key)
             if item is None:
                 raise GeminiSummaryError("Gemini 카테고리 요약 응답이 불완전합니다.")
@@ -255,7 +262,10 @@ class GeminiSummaryService:
                         key=lambda item: item["top_percent"],
                         default=None,
                     ),
-                    "traffic": {"available": False, "message": "데이터가 없습니다."},
+                    "traffic": {
+                        "available": True,
+                        "basis": "commute_bus_passenger_density",
+                    },
                 }
                 for code in region_codes
             ],
@@ -264,3 +274,17 @@ class GeminiSummaryService:
     @staticmethod
     def _number(value: Decimal | int | float) -> float:
         return float(value)
+
+    @staticmethod
+    def _normalize_mentioned_metrics(mentioned_metrics: list[str]) -> list[str]:
+        aliases = {
+            alias: definition.metric_key
+            for definition in METRIC_DEFINITIONS
+            for alias in (definition.metric_key, definition.display_name)
+        }
+        normalized = []
+        for value in mentioned_metrics:
+            metric_key = aliases.get(value)
+            if metric_key is not None and metric_key not in normalized:
+                normalized.append(metric_key)
+        return normalized

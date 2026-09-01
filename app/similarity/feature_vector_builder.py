@@ -24,9 +24,6 @@ SIMILARITY_METRICS = [
     MetricKey.FLOOD_EVENT_COUNT,
     MetricKey.CCTV_COUNT,
 
-    MetricKey.ELEMENTARY_SCHOOL_COUNT,
-    MetricKey.MIDDLE_SCHOOL_COUNT,
-    MetricKey.HIGH_SCHOOL_COUNT,
 ]
 
 

@@ -49,6 +49,13 @@ class SimilarityService:
             )
         )
 
+        self.repository.delete_version(
+            db=db,
+            feature_version=feature_version,
+            model_version=model_version,
+        )
+        db.flush()
+
         saved_count = 0
 
         for (
