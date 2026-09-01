@@ -1,4 +1,3 @@
-from datetime import datetime
 import json
 
 from app.core.config import settings
@@ -12,7 +11,6 @@ logger = get_logger(__name__)
 
 
 class ConstructionCollector:
-
     PAGE_SIZE = settings.PAGE_SIZE
 
     def __init__(self):
@@ -42,8 +40,7 @@ class ConstructionCollector:
                 )
             else:
                 logger.warning(
-                    "Construction API body has unexpected type "
-                    "(page=%s type=%s)",
+                    "Construction API body has unexpected type (page=%s type=%s)",
                     page_no,
                     type(body).__name__,
                 )
@@ -53,18 +50,12 @@ class ConstructionCollector:
                 break
 
             fetched_count += len(items)
-            rows.extend(self._filter_active(items))
+            rows.extend(self._extract_construction_sites(items))
 
-            if (
-                total_count is not None
-                and fetched_count >= int(total_count)
-            ):
+            if total_count is not None and fetched_count >= int(total_count):
                 break
 
-            if (
-                total_count is None
-                and len(items) < self.PAGE_SIZE
-            ):
+            if total_count is None and len(items) < self.PAGE_SIZE:
                 break
 
             page_no += 1
@@ -77,28 +68,17 @@ class ConstructionCollector:
         return rows
 
     @staticmethod
-    def _filter_active(
+    def _extract_construction_sites(
         rows: list[dict],
     ) -> list[dict]:
-        today = int(datetime.now().strftime("%Y%m%d"))
         results = []
 
         for row in rows:
-            try:
-                begin = int(row["BGNCST_YMD"])
-                end = int(row["CMCN_PRNMNT_YMD"])
-                admin_code = str(
-                    row["STDG_CD"]
-                ).strip()
-            except (ValueError, TypeError, KeyError):
+            admin_code = str(row.get("STDG_CD", "")).strip()
+
+            if not admin_code:
                 continue
 
-            if (
-                admin_code
-                and begin <= today <= end
-            ):
-                results.append(
-                    {"admin_code": admin_code}
-                )
+            results.append({"admin_code": admin_code})
 
         return results

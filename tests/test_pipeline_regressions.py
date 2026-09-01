@@ -28,12 +28,24 @@ ACTIVE_CONSTRUCTION = {
 )
 def test_construction_collector_accepts_both_body_shapes(body) -> None:
     collector = ConstructionCollector()
-    collector.client.get_construction_sites = lambda page_no: json.dumps(
-        {"body": body}
-    )
+    collector.client.get_construction_sites = lambda page_no: json.dumps({"body": body})
 
     assert collector.collect() == [
         {"admin_code": "1111010200"},
+    ]
+
+
+def test_construction_collector_keeps_rows_regardless_of_schedule() -> None:
+    rows = [
+        {
+            "STDG_CD": "1168010100",
+            "BGNCST_YMD": "20200101",
+            "CMCN_PRNMNT_YMD": "20200102",
+        }
+    ]
+
+    assert ConstructionCollector._extract_construction_sites(rows) == [
+        {"admin_code": "1168010100"},
     ]
 
 
