@@ -21,6 +21,7 @@ class PercentileService:
         "convenience": "convenience_score",
         "safety": "safety_score",
         "noise": "noise_score",
+        "traffic": "traffic_score",
     }
 
     def __init__(self) -> None:

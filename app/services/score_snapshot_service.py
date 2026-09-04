@@ -7,11 +7,8 @@ from app.repositories.score_snapshot_repository import (
 
 
 class ScoreSnapshotService:
-
     def __init__(self):
-        self.repository = (
-            ScoreSnapshotRepository()
-        )
+        self.repository = ScoreSnapshotRepository()
 
     def build(
         self,
@@ -19,38 +16,31 @@ class ScoreSnapshotService:
         feature_version: str,
         model_version: str,
     ) -> int:
-
         features = (
             db.query(RegionFeature)
             .filter(
-                RegionFeature.feature_version
-                == feature_version,
+                RegionFeature.feature_version == feature_version,
             )
             .all()
+        )
+
+        self.repository.delete_by_version(
+            db=db,
+            feature_version=feature_version,
+            model_version=model_version,
         )
 
         saved_count = 0
 
         for feature in features:
-
             snapshot = {
-                "region_code": (
-                    feature.region_code
-                ),
-                "noise_score": (
-                    feature.noise_score
-                ),
-                "safety_score": (
-                    feature.safety_score
-                ),
-                "convenience_score": (
-                    feature.convenience_score
-                ),
+                "region_code": (feature.region_code),
+                "noise_score": (feature.noise_score),
+                "safety_score": (feature.safety_score),
+                "convenience_score": (feature.convenience_score),
                 "education_score": None,
-                "traffic_score": None,
-                "base_score": (
-                    feature.base_score
-                ),
+                "traffic_score": (feature.traffic_score),
+                "base_score": (feature.base_score),
             }
 
             self.repository.upsert(

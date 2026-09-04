@@ -6,26 +6,18 @@ from app.batch.similarity.feature_vector_builder import (
 from app.batch.similarity.similarity_calculator import (
     SimilarityCalculator,
 )
-from app.models.region_similarity import RegionSimilarity
 from app.repositories.similarity_repository import (
     SimilarityRepository,
 )
 
 
 class SimilarityService:
-
     def __init__(self):
-        self.vector_builder = (
-            FeatureVectorBuilder()
-        )
+        self.vector_builder = FeatureVectorBuilder()
 
-        self.calculator = (
-            SimilarityCalculator()
-        )
+        self.calculator = SimilarityCalculator()
 
-        self.repository = (
-            SimilarityRepository()
-        )
+        self.repository = SimilarityRepository()
 
     def build(
         self,
@@ -36,30 +28,19 @@ class SimilarityService:
         model_version: str,
         top_n: int,
     ) -> int:
-
-        vectors = (
-            self.vector_builder.build_all(
-                db=db,
-                feature_version=feature_version,
-                housing_data_version=(
-                    housing_data_version
-                ),
-                population_data_version=(
-                    population_data_version
-                ),
-            )
+        vectors = self.vector_builder.build_all(
+            db=db,
+            feature_version=feature_version,
+            housing_data_version=(housing_data_version),
+            population_data_version=(population_data_version),
         )
 
-        (
-            db.query(RegionSimilarity)
-            .filter(
-                RegionSimilarity.feature_version
-                == feature_version,
-                RegionSimilarity.model_version
-                == model_version,
-            )
-            .delete(synchronize_session=False)
+        self.repository.delete_version(
+            db=db,
+            feature_version=feature_version,
+            model_version=model_version,
         )
+        db.flush()
 
         saved_count = 0
 
@@ -67,48 +48,33 @@ class SimilarityService:
             region_code,
             source_vector,
         ) in vectors.items():
-
             similarity_results = []
 
             for (
                 target_region_code,
                 target_vector,
             ) in vectors.items():
-
-                if (
-                    region_code
-                    == target_region_code
-                ):
+                if region_code == target_region_code:
                     continue
 
-                similarity_score = (
-                    self.calculator.calculate(
-                        source_vector=source_vector,
-                        target_vector=target_vector,
-                    )
+                similarity_score = self.calculator.calculate(
+                    source_vector=source_vector,
+                    target_vector=target_vector,
                 )
 
                 similarity_results.append(
                     {
-                        "similar_region_code": (
-                            target_region_code
-                        ),
-                        "similarity_score": (
-                            similarity_score
-                        ),
+                        "similar_region_code": (target_region_code),
+                        "similarity_score": (similarity_score),
                     }
                 )
 
             similarity_results.sort(
-                key=lambda item: (
-                    item["similarity_score"]
-                ),
+                key=lambda item: (item["similarity_score"]),
                 reverse=True,
             )
 
-            top_results = (
-                similarity_results[:top_n]
-            )
+            top_results = similarity_results[:top_n]
 
             for (
                 index,
@@ -117,21 +83,12 @@ class SimilarityService:
                 top_results,
                 start=1,
             ):
-
                 self.repository.upsert(
                     db=db,
                     region_code=region_code,
-                    similar_region_code=(
-                        item[
-                            "similar_region_code"
-                        ]
-                    ),
+                    similar_region_code=(item["similar_region_code"]),
                     rank_order=index,
-                    similarity_score=(
-                        item[
-                            "similarity_score"
-                        ]
-                    ),
+                    similarity_score=(item["similarity_score"]),
                     feature_version=feature_version,
                     model_version=model_version,
                 )

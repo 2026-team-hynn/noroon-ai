@@ -258,7 +258,7 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ### `POST /api/v1/regions/ai-summary/categories`
 
-동 1개의 생활편의·안전·소음·인구·교통 요약을 카테고리별로 반환합니다. `traffic`은 Gemini 호출 없이 고정 안내 문구를 반환합니다.
+동 1개의 생활편의·안전·소음·인구·교통 요약을 카테고리별로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도를 근거로 Gemini RAG 요약을 생성합니다.
 
 ## Request
 
@@ -302,10 +302,10 @@ Content-Type: application/json
     {
       "category_key": "traffic",
       "title": "교통",
-      "available": false,
-      "summary": "지하철 이용가능 호선 수 데이터가 없습니다.",
-      "mentioned_metrics": [],
-      "data_warning": true
+      "available": true,
+      "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+      "mentioned_metrics": ["commute_bus_passenger_density"],
+      "data_warning": false
     }
   ]
 }
@@ -435,7 +435,6 @@ Content-Type: application/json
   "noise_score": 84.96,
   "safety_score": 59.78,
   "convenience_score": 31.33,
-  "education_score": 16.9,
   "traffic_score": 90.01,
   "base_score": 56.6
 }
@@ -449,8 +448,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `education_score` | number \| null | 교육 점수. 현재 별도 점수 사용 여부에 따라 `null` 가능 |
-| `traffic_score` | number \| null | 교통 점수. 현재 별도 점수 사용 여부에 따라 `null` 가능 |
+| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -523,8 +521,7 @@ Content-Type: application/json
   "noise_score": 61.2,
   "safety_score": 72.5,
   "convenience_score": 58.4,
-  "education_score": null,
-  "traffic_score": null,
+  "traffic_score": 57.12,
   "base_score": 64.0
 }
 ```
@@ -538,8 +535,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `education_score` | number \| null | 교육 점수 |
-| `traffic_score` | number \| null | 교통 점수 |
+| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -562,7 +558,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
-생활편의·안전·소음 지표의 상위 백분위와 카테고리 백분위를 반환합니다. 교통 호선 수는 원천 데이터가 없어 항상 `available: false`입니다.
+생활편의·안전·소음·인구·교통 지표의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도를 기준으로 합니다.
 
 ## Request
 
@@ -620,8 +616,8 @@ Content-Type: application/json
     }
   ],
   "traffic": {
-    "available": false,
-    "message": "데이터가 없습니다."
+    "available": true,
+    "message": "출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다."
   }
 }
 ```
@@ -632,7 +628,7 @@ Content-Type: application/json
 | `region_name` | string | 법정동 이름 |
 | `calculation_version` | string | 백분위 계산 버전 |
 | `metrics` | object[] | 개별 지표의 값·순위·상위 백분위 목록 |
-| `metrics[].category_key` | string | `convenience`, `safety`, `noise` |
+| `metrics[].category_key` | string | `convenience`, `safety`, `noise`, `population`, `traffic` |
 | `metrics[].metric_key` | string | 지표 키 |
 | `metrics[].display_name` | string | 화면 표시용 지표 이름 |
 | `metrics[].unit` | string | 표시 단위 |
@@ -646,9 +642,9 @@ Content-Type: application/json
 | `categories` | object[] | 카테고리 점수 백분위 목록 |
 | `categories[].category_score` | number | 카테고리 점수 |
 | `categories[].top_percent` | number | 카테고리 상위 백분율 |
-| `traffic` | object | 이용가능 호선 수 데이터 상태 |
-| `traffic.available` | boolean | 현재 항상 `false` |
-| `traffic.message` | string | 데이터 부재 안내 문구 |
+| `traffic` | object | 교통 지표 제공 상태 |
+| `traffic.available` | boolean | 출퇴근 버스 이용 밀도 데이터 제공 여부 |
+| `traffic.message` | string | 교통 지표 안내 문구 |
 
 ---
 
@@ -667,6 +663,89 @@ Content-Type: application/json
 ---
 
 ## 10. 지역·자치구·서울 점수 비교
+
+### `GET /api/v1/regions/{region_code}/detail`
+
+생활편의·안전·소음·교통의 해당 동 점수와 자치구·서울시 평균 점수를 반환합니다. 백분위와 인구 데이터는 포함하지 않습니다.
+
+## Request
+
+### Headers
+```yaml
+Content-Type: application/json
+```
+
+### Query / Path
+
+| 이름 | 위치 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- | --- |
+| `region_code` | Path | string | Y | 10자리 법정동 코드 |
+
+### Body
+```json
+{}
+```
+
+---
+
+## Responses
+
+### 200 OK
+```json
+{
+  "region_code": "1130510300",
+  "region_name": "수유동",
+  "sigungu_code": "11305",
+  "sigungu_name": "강북구",
+  "feature_version": "2026.08",
+  "scores": {
+    "convenience": {
+      "region_score": 51.12,
+      "sigungu_average_score": 50.41,
+      "seoul_average_score": 56.61
+    },
+    "safety": {
+      "region_score": 78.16,
+      "sigungu_average_score": 78.16,
+      "seoul_average_score": 75.93
+    },
+    "noise": {
+      "region_score": 82.78,
+      "sigungu_average_score": 81.48,
+      "seoul_average_score": 62.43
+    },
+    "traffic": {
+      "region_score": 11.95,
+      "sigungu_average_score": 23.04,
+      "seoul_average_score": 56.58
+    }
+  }
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `scores.convenience` | object | 생활편의 점수 비교 |
+| `scores.safety` | object | 안전 점수 비교 |
+| `scores.noise` | object | 소음 점수 비교 |
+| `scores.traffic` | object | 출퇴근 버스 이용 밀도 기반 교통 점수 비교 |
+| `scores.*.region_score` | number | 해당 법정동 점수 |
+| `scores.*.sigungu_average_score` | number | 소속 자치구 법정동 평균 점수 |
+| `scores.*.seoul_average_score` | number | 서울시 법정동 평균 점수 |
+
+### Error
+
+#### 404 Not Found — 지역 없음
+```json
+{"detail":{"error":{"code":"REGION_NOT_FOUND","message":"해당 법정동을 찾을 수 없습니다."}}}
+```
+
+#### 404 Not Found — Feature 없음
+```json
+{"detail":{"error":{"code":"FEATURE_NOT_FOUND","message":"해당 지역의 Feature를 찾을 수 없습니다."}}}
+```
+
+---
 
 ### `GET /api/v1/regions/{region_code}/comparison`
 
@@ -708,24 +787,21 @@ Content-Type: application/json
     "noise_score": 61.2,
     "safety_score": 72.5,
     "convenience_score": 58.4,
-    "education_score": null,
-    "traffic_score": null,
+    "traffic_score": 57.12,
     "base_score": 64.0
   },
   "sigungu_average": {
     "noise_score": 59.8,
     "safety_score": 68.3,
     "convenience_score": 60.1,
-    "education_score": null,
-    "traffic_score": null,
+    "traffic_score": 62.4,
     "base_score": 62.7
   },
   "seoul_average": {
     "noise_score": 55.4,
     "safety_score": 63.2,
     "convenience_score": 57.6,
-    "education_score": null,
-    "traffic_score": null,
+    "traffic_score": 56.58,
     "base_score": 58.7
   }
 }
@@ -744,8 +820,7 @@ Content-Type: application/json
 | `*.noise_score` | number | 소음 점수 |
 | `*.safety_score` | number | 안전 점수 |
 | `*.convenience_score` | number | 생활편의 점수 |
-| `*.education_score` | number \| null | 교육 점수 |
-| `*.traffic_score` | number \| null | 교통 점수 |
+| `*.traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
 | `*.base_score` | number | 노른 종합 점수 |
 
 ---

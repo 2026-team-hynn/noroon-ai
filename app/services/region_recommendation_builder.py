@@ -117,24 +117,9 @@ class RegionRecommendationBuilder:
 
     @classmethod
     def _load_commute_bus_densities(cls, db: Session) -> dict[str, float]:
-        metric_keys = (
-            MetricKey.BUS_MORNING_PASSENGER,
-            MetricKey.BUS_EVENING_PASSENGER,
-            MetricKey.ESTIMATED_LEGAL_DONG_AREA,
-        )
+        metric_keys = (MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,)
         values = cls._load_latest_metric_values(db=db, metric_keys=metric_keys)
-        result = {}
-
-        for region_code, area in values[MetricKey.ESTIMATED_LEGAL_DONG_AREA].items():
-            morning = values[MetricKey.BUS_MORNING_PASSENGER].get(region_code)
-            evening = values[MetricKey.BUS_EVENING_PASSENGER].get(region_code)
-
-            if area <= 0 or morning is None or evening is None:
-                continue
-
-            result[region_code] = ((morning + evening) / 2) / area
-
-        return result
+        return values[MetricKey.COMMUTE_BUS_PASSENGER_DENSITY]
 
     @staticmethod
     def _load_latest_metric_values(

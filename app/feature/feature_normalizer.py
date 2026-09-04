@@ -20,6 +20,7 @@ class FeatureNormalizer:
         MetricKey.NOISE_COMPLAINT_COUNT_PER_AREA,
         MetricKey.NOISE_CONSTRUCTION_SITE_COUNT_PER_AREA,
         MetricKey.FLOOD_EVENT_COUNT_PER_AREA,
+        MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
     }
 
     def normalize(

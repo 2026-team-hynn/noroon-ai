@@ -46,7 +46,9 @@ class FeatureRepository:
 
         entity.education_score = None
 
-        entity.traffic_score = None
+        entity.traffic_score = feature[
+            "traffic_score"
+        ]
 
         entity.base_score = feature["base_score"]
 

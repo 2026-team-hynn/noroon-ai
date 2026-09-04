@@ -25,6 +25,11 @@ from app.schemas.feature import (
     FeatureResponse,
 )
 from app.schemas.feature import (
+    CategoryScoreDetail,
+    RegionDetailResponse,
+    RegionDetailScores,
+)
+from app.schemas.feature import (
     RegionListItem,
     RegionListResponse,
 )
@@ -217,9 +222,110 @@ def get_region_features(
         noise_score=feature.noise_score,
         safety_score=feature.safety_score,
         convenience_score=feature.convenience_score,
-        education_score=feature.education_score,
         traffic_score=feature.traffic_score,
         base_score=feature.base_score,
+    )
+
+
+# ==================================================
+# Region Detail Score Comparison
+# ==================================================
+
+
+@router.get(
+    "/{region_code}/detail",
+    response_model=RegionDetailResponse,
+)
+def get_region_detail(
+    region_code: str,
+    db: Session = Depends(get_db),
+):
+    region = (
+        db.query(Region)
+        .filter(Region.region_code == region_code)
+        .first()
+    )
+    if region is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "REGION_NOT_FOUND",
+                    "message": "해당 법정동을 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    feature = (
+        db.query(RegionFeature)
+        .filter(RegionFeature.region_code == region_code)
+        .order_by(RegionFeature.feature_version.desc())
+        .first()
+    )
+    if feature is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "FEATURE_NOT_FOUND",
+                    "message": "해당 지역의 Feature를 찾을 수 없습니다.",
+                }
+            },
+        )
+
+    score_columns = {
+        "convenience": RegionFeature.convenience_score,
+        "safety": RegionFeature.safety_score,
+        "noise": RegionFeature.noise_score,
+        "traffic": RegionFeature.traffic_score,
+    }
+    average_columns = [
+        func.avg(column).label(category_key)
+        for category_key, column in score_columns.items()
+    ]
+    sigungu_average = (
+        db.query(*average_columns)
+        .join(Region, Region.region_code == RegionFeature.region_code)
+        .filter(
+            Region.sigungu_code == region.sigungu_code,
+            RegionFeature.feature_version == feature.feature_version,
+        )
+        .one()
+    )
+    seoul_average = (
+        db.query(*average_columns)
+        .join(Region, Region.region_code == RegionFeature.region_code)
+        .filter(
+            Region.sido_code == "11",
+            RegionFeature.feature_version == feature.feature_version,
+        )
+        .one()
+    )
+
+    scores = {}
+    for category_key in score_columns:
+        scores[category_key] = CategoryScoreDetail(
+            region_score=round(
+                float(getattr(feature, f"{category_key}_score")),
+                2,
+            ),
+            sigungu_average_score=round(
+                float(getattr(sigungu_average, category_key)),
+                2,
+            ),
+            seoul_average_score=round(
+                float(getattr(seoul_average, category_key)),
+                2,
+            ),
+        )
+
+    return RegionDetailResponse(
+        region_code=region.region_code,
+        region_name=region.region_name,
+        sigungu_code=region.sigungu_code,
+        sigungu_name=region.sigungu_name,
+        feature_version=feature.feature_version,
+        scores=RegionDetailScores(**scores),
     )
 
 
@@ -286,7 +392,6 @@ def get_region_scores(
         noise_score=snapshot.noise_score,
         safety_score=snapshot.safety_score,
         convenience_score=snapshot.convenience_score,
-        education_score=snapshot.education_score,
         traffic_score=snapshot.traffic_score,
         base_score=snapshot.base_score,
     )
@@ -397,6 +502,7 @@ def get_region_percentiles(
         "convenience": 0,
         "safety": 1,
         "noise": 2,
+        "traffic": 3,
     }
     categories.sort(
         key=lambda item: category_order.get(
@@ -412,8 +518,8 @@ def get_region_percentiles(
         metrics=metrics,
         categories=categories,
         traffic=TrafficAvailability(
-            available=False,
-            message="데이터가 없습니다.",
+            available=True,
+            message="출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다.",
         ),
     )
 
@@ -483,7 +589,6 @@ def get_region_comparison(
             func.avg(RegionFeature.noise_score).label("noise_score"),
             func.avg(RegionFeature.safety_score).label("safety_score"),
             func.avg(RegionFeature.convenience_score).label("convenience_score"),
-            func.avg(RegionFeature.education_score).label("education_score"),
             func.avg(RegionFeature.traffic_score).label("traffic_score"),
             func.avg(RegionFeature.base_score).label("base_score"),
         )
@@ -507,7 +612,6 @@ def get_region_comparison(
             func.avg(RegionFeature.noise_score).label("noise_score"),
             func.avg(RegionFeature.safety_score).label("safety_score"),
             func.avg(RegionFeature.convenience_score).label("convenience_score"),
-            func.avg(RegionFeature.education_score).label("education_score"),
             func.avg(RegionFeature.traffic_score).label("traffic_score"),
             func.avg(RegionFeature.base_score).label("base_score"),
         )
@@ -527,7 +631,6 @@ def get_region_comparison(
             noise_score=feature.noise_score,
             safety_score=feature.safety_score,
             convenience_score=feature.convenience_score,
-            education_score=feature.education_score,
             traffic_score=feature.traffic_score,
             base_score=feature.base_score,
         ),
@@ -535,7 +638,6 @@ def get_region_comparison(
             noise_score=sigungu_average.noise_score,
             safety_score=sigungu_average.safety_score,
             convenience_score=(sigungu_average.convenience_score),
-            education_score=(sigungu_average.education_score),
             traffic_score=(sigungu_average.traffic_score),
             base_score=sigungu_average.base_score,
         ),
@@ -543,7 +645,6 @@ def get_region_comparison(
             noise_score=seoul_average.noise_score,
             safety_score=seoul_average.safety_score,
             convenience_score=(seoul_average.convenience_score),
-            education_score=(seoul_average.education_score),
             traffic_score=(seoul_average.traffic_score),
             base_score=seoul_average.base_score,
         ),

@@ -22,6 +22,7 @@ class FeatureBuilder:
         - Noise
         - Safety
         - Convenience
+        - Traffic
 
     제외:
         - Housing
@@ -32,9 +33,9 @@ class FeatureBuilder:
         - per_area metric이 존재하는 경우 per_area 사용
         - 각 metric score는 0~100
         - Category Score는 Metric별 가중 평균
-        - Base Score는 3개 Category Score의 평균
+        - Base Score는 4개 Category Score의 평균
         - Education은 Convenience의 교육·여가시설에 포함
-        - Traffic은 BE 데이터가 확정될 때까지 계산하지 않음
+        - Traffic은 출퇴근 시간대 버스 이용 밀도를 사용
 
     Version 정책:
         - cleaned_dataset_value.data_version:
@@ -81,10 +82,16 @@ class FeatureBuilder:
                 region_code=region_code,
             )
 
+            traffic_score = self._calculate_traffic_score(
+                db=db,
+                region_code=region_code,
+            )
+
             base_score = self._calculate_base_score(
                 noise_score=noise_score,
                 safety_score=safety_score,
                 convenience_score=convenience_score,
+                traffic_score=traffic_score,
             )
 
             features.append(
@@ -93,6 +100,7 @@ class FeatureBuilder:
                     "noise_score": noise_score,
                     "safety_score": safety_score,
                     "convenience_score": (convenience_score),
+                    "traffic_score": traffic_score,
                     "base_score": base_score,
                 }
             )
@@ -148,6 +156,21 @@ class FeatureBuilder:
             db=db,
             region_code=region_code,
             metric_weights=metrics,
+        )
+
+    # ==================================================
+    # Traffic
+    # ==================================================
+
+    def _calculate_traffic_score(
+        self,
+        db: Session,
+        region_code: str,
+    ) -> Decimal:
+        return self._calculate_category_score(
+            db=db,
+            region_code=region_code,
+            metric_weights=CATEGORY_METRIC_WEIGHTS["traffic"],
         )
 
     # ==================================================
@@ -234,11 +257,13 @@ class FeatureBuilder:
         noise_score: Decimal,
         safety_score: Decimal,
         convenience_score: Decimal,
+        traffic_score: Decimal,
     ) -> Decimal:
         scores = [
             noise_score,
             safety_score,
             convenience_score,
+            traffic_score,
         ]
 
         score = sum(scores) / Decimal(len(scores))

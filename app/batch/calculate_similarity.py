@@ -15,18 +15,13 @@ def main() -> None:
             db=db,
             feature_version=settings.FEATURE_VERSION,
             housing_data_version=settings.DATA_VERSION,
-            population_data_version=(
-                settings.POPULATION_DATA_VERSION
-            ),
+            population_data_version=(settings.POPULATION_DATA_VERSION),
             model_version=settings.MODEL_VERSION,
             top_n=settings.SIMILARITY_TOP_N,
         )
 
         print("===== region similarity =====")
-        print(
-            "saved_similarity_count="
-            f"{saved_count}"
-        )
+        print(f"saved_similarity_count={saved_count}")
         print("=============================")
 
     finally:
