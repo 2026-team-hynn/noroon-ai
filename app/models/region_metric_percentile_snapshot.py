@@ -47,9 +47,10 @@ class RegionMetricPercentileSnapshot(Base):
     rank_order = Column(Integer, nullable=False)
     cohort_size = Column(Integer, nullable=False)
     top_percent = Column(Numeric(5, 2), nullable=False)
-    created_at = Column(DateTime, server_default=func.now())
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(
         DateTime,
         server_default=func.now(),
         onupdate=func.now(),
+        nullable=False,
     )

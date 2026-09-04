@@ -146,9 +146,8 @@ def get_regions(
     regions = (
         db.query(Region)
         .filter(
-            Region.region_code.in_(
-                db.query(RegionFeature.region_code).distinct()
-            )
+            Region.sido_code == "11",
+            Region.region_code.in_(db.query(RegionFeature.region_code).distinct()),
         )
         .order_by(Region.sigungu_code.asc(), Region.region_name.asc())
         .all()
@@ -726,7 +725,7 @@ def get_similar_regions(
             detail={
                 "error": {
                     "code": "SIMILARITY_NOT_FOUND",
-                    "message": ("해당 지역의 유사도 데이터를 " "찾을 수 없습니다."),
+                    "message": ("해당 지역의 유사도 데이터를 찾을 수 없습니다."),
                 }
             },
         )
@@ -739,7 +738,6 @@ def get_similar_regions(
         sigungu_code,
         sigungu_name,
     ) in rows:
-
         similar_regions.append(
             SimilarRegionItem(
                 region_code=(similarity.similar_region_code),
@@ -773,11 +771,7 @@ def get_region_recommendations(
     region_code: str,
     db: Session = Depends(get_db),
 ):
-    region = (
-        db.query(Region)
-        .filter(Region.region_code == region_code)
-        .first()
-    )
+    region = db.query(Region).filter(Region.region_code == region_code).first()
 
     if region is None:
         raise HTTPException(
@@ -884,11 +878,7 @@ def get_population_visualization(
     region_code: str,
     db: Session = Depends(get_db),
 ):
-    region = (
-        db.query(Region)
-        .filter(Region.region_code == region_code)
-        .first()
-    )
+    region = db.query(Region).filter(Region.region_code == region_code).first()
 
     if region is None:
         raise HTTPException(

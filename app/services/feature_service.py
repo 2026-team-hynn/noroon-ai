@@ -6,7 +6,6 @@ from app.services.commute_bus_density_service import CommuteBusDensityService
 
 
 class FeatureService:
-
     def __init__(self):
         self.builder = FeatureBuilder()
         self.repository = FeatureRepository()
@@ -17,11 +16,15 @@ class FeatureService:
         db: Session,
         feature_version: str,
     ) -> int:
-
         self.traffic_density_service.build(db=db)
 
         features = self.builder.build(
             db=db,
+        )
+
+        self.repository.delete_by_version(
+            db=db,
+            feature_version=feature_version,
         )
 
         for feature in features:

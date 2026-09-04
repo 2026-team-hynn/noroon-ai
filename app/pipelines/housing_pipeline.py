@@ -227,25 +227,25 @@ class HousingPipeline:
                 rows
             )
 
-            if metrics["officetel_mode"] > 0:
+            if metrics.get("officetel_mode", 0) > 0:
 
                 report_officetel.append(
                     metrics["officetel_mode"]
                 )
 
-            if metrics["rowhouse_mode"] > 0:
+            if metrics.get("rowhouse_mode", 0) > 0:
 
                 report_rowhouse.append(
                     metrics["rowhouse_mode"]
                 )
 
-            if metrics["apartment_mode"] > 0:
+            if metrics.get("apartment_mode", 0) > 0:
 
                 report_apartment.append(
                     metrics["apartment_mode"]
                 )
 
-            if metrics["housing_cost"] > 0:
+            if metrics.get("housing_cost", 0) > 0:
 
                 report_average.append(
                     metrics["housing_cost"]

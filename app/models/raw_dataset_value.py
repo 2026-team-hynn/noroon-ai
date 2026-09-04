@@ -2,6 +2,7 @@ from sqlalchemy import Column
 from sqlalchemy import DateTime
 from sqlalchemy import ForeignKey
 from sqlalchemy import JSON
+from sqlalchemy import Index
 from sqlalchemy import Numeric
 from sqlalchemy import BigInteger
 from sqlalchemy import String
@@ -12,6 +13,13 @@ from app.core.database import Base
 
 class RawDatasetValue(Base):
     __tablename__ = "raw_dataset_value"
+
+    __table_args__ = (
+        Index(
+            "idx_raw_data_version",
+            "data_version",
+        ),
+    )
 
     id = Column(
         BigInteger,
