@@ -1,0 +1,274 @@
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic import Field
+
+
+# ==================================================
+# Feature
+# ==================================================
+
+class RegionListItem(BaseModel):
+    region_code: str
+    region_name: str
+    sigungu_code: str
+    sigungu_name: str | None
+
+
+class RegionListResponse(BaseModel):
+    regions: list[RegionListItem]
+
+
+class FeatureResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+
+    noise_score: float
+    safety_score: float
+    convenience_score: float
+    traffic_score: float
+
+    base_score: float
+
+
+class CategoryScoreDetail(BaseModel):
+    region_score: float
+    sigungu_average_score: float
+    seoul_average_score: float
+
+
+class RegionDetailScores(BaseModel):
+    convenience: CategoryScoreDetail
+    safety: CategoryScoreDetail
+    noise: CategoryScoreDetail
+    traffic: CategoryScoreDetail
+
+
+class RegionDetailResponse(BaseModel):
+    region_code: str
+    region_name: str
+    sigungu_code: str
+    sigungu_name: str | None
+    feature_version: str
+    scores: RegionDetailScores
+
+
+# ==================================================
+# Score
+# ==================================================
+
+class RegionScoreResponse(BaseModel):
+    region_code: str
+    region_name: str
+
+    feature_version: str
+    model_version: str
+
+    noise_score: float
+    safety_score: float
+    convenience_score: float
+    traffic_score: float
+
+    base_score: float
+
+
+# ==================================================
+# Percentile Snapshot
+# ==================================================
+
+class MetricPercentileItem(BaseModel):
+    category_key: str
+    metric_key: str
+    display_name: str
+    unit: str
+    display_value: float
+    comparison_value: float
+    direction: str
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    data_version: str
+
+
+class CategoryPercentileItem(BaseModel):
+    category_key: str
+    category_score: float
+    rank_order: int
+    cohort_size: int
+    top_percent: float
+    feature_version: str
+
+
+class TrafficAvailability(BaseModel):
+    available: bool
+    message: str
+
+
+class RegionPercentileResponse(BaseModel):
+    region_code: str
+    region_name: str
+    calculation_version: str
+    metrics: list[MetricPercentileItem]
+    categories: list[CategoryPercentileItem]
+    traffic: TrafficAvailability
+
+
+# ==================================================
+# Gemini Region Summary
+# ==================================================
+
+class RegionSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=1, max_length=3)
+
+
+class RegionSummaryResponse(BaseModel):
+    summary_type: Literal["single", "comparison"]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class RegionCategorySummaryRequest(BaseModel):
+    region_code: str
+    categories: list[Literal[
+        "convenience", "safety", "noise", "population", "traffic"
+    ]] | None = None
+
+
+class RegionCategorySummaryItem(BaseModel):
+    category_key: Literal[
+        "convenience", "safety", "noise", "population", "traffic"
+    ]
+    title: str
+    available: bool
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class RegionCategorySummaryResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+    summaries: list[RegionCategorySummaryItem]
+
+
+# ==================================================
+# Housing Visualization
+# ==================================================
+
+class HousingVisualizationMetric(BaseModel):
+    count: int
+    value: float | None
+
+
+class HousingVisualizationHousing(BaseModel):
+    officetel: HousingVisualizationMetric
+    rowhouse: HousingVisualizationMetric
+    apartment: HousingVisualizationMetric
+
+
+class HousingVisualizationSeoulAverage(BaseModel):
+    officetel: float | None
+    rowhouse: float | None
+    apartment: float | None
+
+
+class HousingVisualizationResponse(BaseModel):
+    region_code: str
+    region_name: str
+
+    data_period_start: str
+    data_period_end: str
+
+    housing: HousingVisualizationHousing
+
+    seoul_average: HousingVisualizationSeoulAverage
+
+
+# ==================================================
+# Population Visualization
+# ==================================================
+
+class PopulationVisualizationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+
+    total: float
+    domestic: float
+    foreign: float
+    domestic_ratio: float
+    foreign_ratio: float
+
+
+# ==================================================
+# Region Recommendations
+# ==================================================
+
+class RegionRecommendationItem(BaseModel):
+    region_code: str
+    region_name: str
+    rank: int
+    base_score: float
+    comparison_value: float | None
+    difference: float | None
+
+
+class RegionRecommendationResponse(BaseModel):
+    region_code: str
+    region_name: str
+    feature_version: str
+    recommendations: dict[str, list[RegionRecommendationItem]]
+
+
+# ==================================================
+# Region Comparison
+# ==================================================
+
+class ScoreComparisonItem(BaseModel):
+    noise_score: float
+    safety_score: float
+    convenience_score: float
+    traffic_score: float
+    base_score: float
+
+
+class RegionComparisonResponse(BaseModel):
+    region_code: str
+    region_name: str
+
+    sigungu_code: str
+    sigungu_name: str | None
+
+    feature_version: str
+
+    region: ScoreComparisonItem
+    sigungu_average: ScoreComparisonItem
+    seoul_average: ScoreComparisonItem
+
+
+# ==================================================
+# Similar Region
+# ==================================================
+
+class SimilarRegionItem(BaseModel):
+    region_code: str
+    region_name: str
+
+    sigungu_code: str
+    sigungu_name: str | None
+
+    rank: int
+    similarity_score: float
+
+
+class SimilarRegionResponse(BaseModel):
+    region_code: str
+    region_name: str
+
+    feature_version: str
+    model_version: str
+
+    similar_regions: list[SimilarRegionItem]
