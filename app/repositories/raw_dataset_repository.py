@@ -1,6 +1,7 @@
 from datetime import datetime
 from datetime import timedelta
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.raw_dataset_value import (
@@ -403,7 +404,7 @@ class RawDatasetRepository:
     ) -> list[float]:
 
         rows = (
-            db.query(RawDatasetValue)
+            db.query(RawDatasetValue.metric_value)
             .filter(
                 RawDatasetValue.dataset_code
                 == "housing",
@@ -411,90 +412,41 @@ class RawDatasetRepository:
                 == region_code,
                 RawDatasetValue.metric_key
                 == "housing_monthly_cost",
+                RawDatasetValue.extra_payload["housing_type"].as_string()
+                == housing_type,
+                RawDatasetValue.extra_payload["deal_ymd"].as_string()
+                .in_(deal_ymds),
+                RawDatasetValue.metric_value.is_not(None),
             )
             .all()
         )
 
-        target_ymds = set(
-            deal_ymds
-        )
-
-        values = []
-
-        for row in rows:
-
-            payload = (
-                row.extra_payload
-                or {}
-            )
-
-            if payload.get(
-                "housing_type"
-            ) != housing_type:
-                continue
-
-            if payload.get(
-                "deal_ymd"
-            ) not in target_ymds:
-                continue
-
-            if row.metric_value is not None:
-
-                values.append(
-                    float(
-                        row.metric_value
-                    )
-                )
-
-        return values
+        return [float(row[0]) for row in rows]
 
     @staticmethod
-    def find_housing_values_seoul_deal_ymds(
+    def find_housing_stats_seoul_deal_ymds(
         db: Session,
         housing_type: str,
         deal_ymds: tuple[str, ...],
-    ) -> list[float]:
+    ) -> tuple[int, float | None]:
 
-        rows = (
-            db.query(RawDatasetValue)
+        count, average = (
+            db.query(
+                func.count(RawDatasetValue.id),
+                func.avg(RawDatasetValue.metric_value),
+            )
             .filter(
                 RawDatasetValue.dataset_code
                 == "housing",
                 RawDatasetValue.metric_key
                 == "housing_monthly_cost",
+                RawDatasetValue.extra_payload["housing_type"].as_string()
+                == housing_type,
+                RawDatasetValue.extra_payload["deal_ymd"].as_string()
+                .in_(deal_ymds),
+                RawDatasetValue.metric_value.is_not(None),
             )
-            .all()
+            .one()
         )
 
-        target_ymds = set(
-            deal_ymds
-        )
-
-        values = []
-
-        for row in rows:
-
-            payload = (
-                row.extra_payload
-                or {}
-            )
-
-            if payload.get(
-                "housing_type"
-            ) != housing_type:
-                continue
-
-            if payload.get(
-                "deal_ymd"
-            ) not in target_ymds:
-                continue
-
-            if row.metric_value is not None:
-
-                values.append(
-                    float(
-                        row.metric_value
-                    )
-                )
-
-        return values
+        return int(count or 0), float(average) if average is not None else None

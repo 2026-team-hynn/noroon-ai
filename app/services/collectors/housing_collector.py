@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
 
+from app.core.config import settings
 from app.services.collectors.molit_client import (
     MolitClient,
 )
@@ -39,17 +40,49 @@ class HousingCollector:
                 f"Unsupported housing type : {housing_type}"
             )
 
-        xml_text = self.collectors[
-            housing_type
-        ](
-            lawd_cd=lawd_cd,
-            deal_ymd=deal_ymd,
+        page_no = 1
+        results = []
+
+        while True:
+            xml_text = self.collectors[
+                housing_type
+            ](
+                lawd_cd=lawd_cd,
+                deal_ymd=deal_ymd,
+                page_no=page_no,
+                num_of_rows=settings.PAGE_SIZE,
+            )
+
+            page_results = self._collect(
+                xml_text=xml_text,
+                housing_type=housing_type,
+            )
+            results.extend(page_results)
+
+            root = ET.fromstring(xml_text)
+            total_count = self._parse_int(
+                root.findtext(".//totalCount", default="0")
+            )
+            num_of_rows = self._parse_int(
+                root.findtext(
+                    ".//numOfRows",
+                    default=str(settings.PAGE_SIZE),
+                )
+            ) or settings.PAGE_SIZE
+
+            if not page_results or page_no * num_of_rows >= total_count:
+                break
+
+            page_no += 1
+
+        logger.info(
+            "%s total parsed=%s pages=%s",
+            housing_type,
+            len(results),
+            page_no,
         )
 
-        return self._collect(
-            xml_text=xml_text,
-            housing_type=housing_type,
-        )
+        return results
 
     def _collect(
         self,
@@ -142,6 +175,13 @@ class HousingCollector:
                 "",
             ).strip()
         )
+
+    @staticmethod
+    def _parse_int(value: str | None) -> int:
+        try:
+            return int((value or "0").strip())
+        except (TypeError, ValueError):
+            return 0
 
     @staticmethod
     def _parse_contract_term(

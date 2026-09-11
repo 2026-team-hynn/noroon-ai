@@ -61,9 +61,9 @@ class HousingVisualizationBuilder:
 
         for housing_type in cls.HOUSING_TYPES:
 
-            seoul_values = (
+            count, average = (
                 RawDatasetRepository
-                .find_housing_values_seoul_deal_ymds(
+                .find_housing_stats_seoul_deal_ymds(
                     db=db,
                     housing_type=housing_type,
                     deal_ymds=cls.DEAL_YMDS,
@@ -72,7 +72,8 @@ class HousingVisualizationBuilder:
 
             seoul_result[housing_type] = (
                 cls._build_seoul_statistics(
-                    seoul_values,
+                    count=count,
+                    average=average,
                 )
             )
 
@@ -108,23 +109,19 @@ class HousingVisualizationBuilder:
 
     @staticmethod
     def _build_seoul_statistics(
-        values: list[float],
+        count: int,
+        average: float | None,
     ) -> dict:
 
-        if not values:
+        if count == 0 or average is None:
 
             return {
                 "count": 0,
                 "average": None,
             }
 
-        average = (
-            sum(values)
-            / len(values)
-        )
-
         return {
-            "count": len(values),
+            "count": count,
             "average": round(
                 average,
                 2,
