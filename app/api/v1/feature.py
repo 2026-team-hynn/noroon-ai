@@ -73,8 +73,18 @@ from app.schemas.feature import (
     RegionPercentileResponse,
     TrafficAvailability,
 )
-from app.schemas.feature import RegionSummaryRequest, RegionSummaryResponse
-from app.schemas.feature import RegionCategorySummaryRequest, RegionCategorySummaryResponse
+from app.schemas.feature import (
+    RegionComparisonSummaryRequest,
+    RegionComparisonSummaryResponse,
+    RegionSummaryRequest,
+    RegionSummaryResponse,
+)
+from app.schemas.feature import (
+    LegacyRegionCategorySummaryRequest,
+    LegacyRegionCategorySummaryResponse,
+    RegionCategorySummaryRequest,
+    RegionCategorySummaryResponse,
+)
 from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
 
 router = APIRouter(
@@ -86,6 +96,7 @@ router = APIRouter(
 @router.post(
     "/ai-summary",
     response_model=RegionSummaryResponse,
+    deprecated=True,
 )
 def create_region_ai_summary(
     request: RegionSummaryRequest,
@@ -111,16 +122,78 @@ def create_region_ai_summary(
 
 @router.post(
     "/ai-summary/categories",
-    response_model=RegionCategorySummaryResponse,
+    response_model=LegacyRegionCategorySummaryResponse,
+    deprecated=True,
 )
 def create_region_category_ai_summary(
+    request: LegacyRegionCategorySummaryRequest,
+    db: Session = Depends(get_db),
+):
+    requested_categories = request.categories or [
+        "convenience",
+        "safety",
+        "noise",
+        "population",
+        "traffic",
+    ]
+    normalized_categories = [
+        "demographics" if category == "population" else category
+        for category in requested_categories
+    ]
+    try:
+        result = GeminiSummaryService().build_category_summaries(
+            db=db,
+            region_code=request.region_code,
+            categories=normalized_categories,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    titles = {
+        "convenience": "생활편의",
+        "safety": "안전",
+        "noise": "소음",
+        "population": "인구",
+        "traffic": "교통",
+    }
+    summaries = []
+    for category_key in requested_categories:
+        normalized_key = (
+            "demographics" if category_key == "population" else category_key
+        )
+        summary = result["summaries"][normalized_key]
+        summaries.append(
+            {
+                "category_key": category_key,
+                "title": titles[category_key],
+                "available": True,
+                **summary,
+            }
+        )
+
+    return LegacyRegionCategorySummaryResponse(
+        region_code=result["region_code"],
+        region_name=result["region_name"],
+        data_version=result["data_version"],
+        summaries=summaries,
+    )
+
+
+@router.post(
+    "/{region_code}/analysis-summaries",
+    response_model=RegionCategorySummaryResponse,
+)
+def create_region_analysis_summaries(
+    region_code: str,
     request: RegionCategorySummaryRequest,
     db: Session = Depends(get_db),
 ):
     try:
         result = GeminiSummaryService().build_category_summaries(
             db=db,
-            region_code=request.region_code,
+            region_code=region_code,
             categories=request.categories,
         )
     except ValueError as exc:
@@ -129,6 +202,32 @@ def create_region_category_ai_summary(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return RegionCategorySummaryResponse(**result)
+
+
+@router.post(
+    "/comparison-summary",
+    response_model=RegionComparisonSummaryResponse,
+)
+def create_region_comparison_summary(
+    request: RegionComparisonSummaryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        result = GeminiSummaryService().build(
+            db=db,
+            region_codes=request.region_codes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RegionComparisonSummaryResponse(
+        region_codes=request.region_codes,
+        summary=result.summary,
+        mentioned_metrics=result.mentioned_metrics,
+        data_warning=result.data_warning,
+    )
 
 
 # ==================================================

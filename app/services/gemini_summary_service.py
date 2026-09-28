@@ -38,15 +38,14 @@ class GeminiCategorySummaryOutput(BaseModel):
 
 class GeminiSummaryService:
     MAX_RETRY_COUNT = 3
-    DEFAULT_CATEGORY_KEYS = ("convenience", "safety", "noise", "population", "traffic")
-    CATEGORY_TITLES = {
-        "convenience": "생활편의",
-        "safety": "안전",
-        "noise": "소음",
-        "population": "인구",
-        "traffic": "교통",
-    }
-
+    DEFAULT_CATEGORY_KEYS = (
+        "noise",
+        "safety",
+        "convenience",
+        "traffic",
+        "housing",
+        "demographics",
+    )
     @staticmethod
     def _generate_structured(prompt: str, response_model: type[BaseModel]) -> BaseModel:
         client = genai.Client(
@@ -143,8 +142,8 @@ class GeminiSummaryService:
             category_input = []
             for category_key in gemini_categories:
                 item = {"category_key": category_key}
-                if category_key == "population":
-                    item["population_highlight"] = region_payload["population_highlight"]
+                if category_key == "demographics":
+                    item["metrics"] = region_payload["demographics_metrics"]
                 else:
                     item["metrics"] = [
                         metric for metric in region_payload["metrics"]
@@ -161,9 +160,10 @@ class GeminiSummaryService:
                 "각 category_key마다 1~2문장 한국어 요약을 만들고 다른 카테고리 이야기를 섞지 않는다. "
                 "입력 JSON 외 사실을 만들지 않는다. 소음은 공사 환경 안정성·소음 환경 쾌적성으로 긍정적으로 표현한다. "
                 "교통은 출퇴근 시간대 버스 이용 밀도로만 설명하며 혼잡도·노선 수·지하철 접근성을 추정하지 않는다. "
+                "주거비는 주택 유형별 대표 월세만 설명한다. "
                 "정확한 숫자, 퍼센트, 순위, 단위를 절대 문장에 쓰지 말고 '많은 편', '적은 편', '높은 편'처럼 풀어 쓴다. "
-                "카테고리마다 가장 의미 있는 지표를 최대 2개만 언급한다. "
-                "인구는 population_highlight 하나만 언급한다. 응답은 지정 JSON 스키마만 반환한다.\n"
+                "카테고리마다 가장 의미 있는 지표를 최대 2개만 언급하되, 주거비와 인구는 최대 3개까지 언급할 수 있다. "
+                "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
                 f"input={json.dumps(category_input, ensure_ascii=False)}"
             )
@@ -180,14 +180,24 @@ class GeminiSummaryService:
                 )
             summaries_by_category = {item.category_key: item for item in output.summaries}
 
-        summaries = []
+        summaries = {}
         for category_key in selected_categories:
             item = summaries_by_category.get(category_key)
             if item is None:
                 raise GeminiSummaryError("Gemini 카테고리 요약 응답이 불완전합니다.")
-            summaries.append({"category_key": category_key, "title": self.CATEGORY_TITLES[category_key], "available": True, "summary": item.summary, "mentioned_metrics": item.mentioned_metrics, "data_warning": item.data_warning})
+            summaries[category_key] = {
+                "summary": item.summary,
+                "mentioned_metrics": item.mentioned_metrics,
+                "data_warning": item.data_warning,
+            }
 
-        return {"region_code": region_payload["region_code"], "region_name": region_payload["region_name"], "data_version": payload["calculation_version"], "summaries": summaries}
+        return {
+            "region_code": region_payload["region_code"],
+            "region_name": region_payload["region_name"],
+            "data_version": payload["calculation_version"],
+            "summaries": summaries,
+            "data_warning": any(item["data_warning"] for item in summaries.values()),
+        }
 
     def _build_payload(self, db: Session, region_codes: list[str]) -> dict:
         regions = db.query(Region).filter(Region.region_code.in_(region_codes)).all()
@@ -262,6 +272,10 @@ class GeminiSummaryService:
                         key=lambda item: item["top_percent"],
                         default=None,
                     ),
+                    "demographics_metrics": sorted(
+                        population_candidates[code],
+                        key=lambda item: item["top_percent"],
+                    )[:3],
                     "traffic": {
                         "available": True,
                         "basis": "commute_bus_passenger_density",

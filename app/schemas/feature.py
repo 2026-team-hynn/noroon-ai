@@ -129,19 +129,59 @@ class RegionSummaryResponse(BaseModel):
     data_warning: bool
 
 
+class RegionComparisonSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=2, max_length=3)
+
+
+class RegionComparisonSummaryResponse(BaseModel):
+    summary_type: Literal["comparison"] = "comparison"
+    region_codes: list[str]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+AnalysisCategory = Literal[
+    "noise",
+    "safety",
+    "convenience",
+    "traffic",
+    "housing",
+    "demographics",
+]
+
+
 class RegionCategorySummaryRequest(BaseModel):
+    categories: list[AnalysisCategory] | None = None
+
+
+LegacyAnalysisCategory = Literal[
+    "convenience", "safety", "noise", "population", "traffic"
+]
+
+
+class LegacyRegionCategorySummaryRequest(BaseModel):
     region_code: str
-    categories: list[Literal[
-        "convenience", "safety", "noise", "population", "traffic"
-    ]] | None = None
+    categories: list[LegacyAnalysisCategory] | None = None
+
+
+class LegacyRegionCategorySummaryItem(BaseModel):
+    category_key: LegacyAnalysisCategory
+    title: str
+    available: bool
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class LegacyRegionCategorySummaryResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+    summaries: list[LegacyRegionCategorySummaryItem]
 
 
 class RegionCategorySummaryItem(BaseModel):
-    category_key: Literal[
-        "convenience", "safety", "noise", "population", "traffic"
-    ]
-    title: str
-    available: bool
     summary: str
     mentioned_metrics: list[str]
     data_warning: bool
@@ -151,7 +191,8 @@ class RegionCategorySummaryResponse(BaseModel):
     region_code: str
     region_name: str
     data_version: str
-    summaries: list[RegionCategorySummaryItem]
+    summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
+    data_warning: bool
 
 
 # ==================================================

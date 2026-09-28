@@ -166,11 +166,11 @@ Content-Type: application/json
 
 ---
 
-## 4. Gemini AI 지역 요약
+## 4. Gemini AI 지역 비교 요약
 
-### `POST /api/v1/regions/ai-summary`
+### `POST /api/v1/regions/comparison-summary`
 
-동 1개는 단일 요약, 동 2~3개는 비교 요약을 생성합니다.
+동 2~3개의 비교 요약을 생성합니다. 기존 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -196,7 +196,7 @@ Content-Type: application/json
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| region_codes | string[] | Y | 법정동 코드 1~3개. 2개도 비교 요약 가능 |
+| region_codes | string[] | Y | 비교할 법정동 코드 2~3개 |
 
 ---
 
@@ -206,6 +206,7 @@ Content-Type: application/json
 ```json
 {
   "summary_type": "comparison",
+  "region_codes": ["1111010100", "1111010200"],
   "summary": "두 지역 모두 생활편의 수준은 평균 이상입니다.",
   "mentioned_metrics": ["cctv_count", "medical_facility_count"],
   "data_warning": false
@@ -214,7 +215,8 @@ Content-Type: application/json
 
 | 이름 | 타입 | 설명 |
 | --- | --- | --- |
-| summary_type | string | `single` 또는 `comparison` |
+| summary_type | string | 항상 `comparison` |
+| region_codes | string[] | 비교한 법정동 코드 |
 | summary | string | Gemini가 생성한 요약 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
@@ -254,11 +256,11 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ---
 
-## 5. 단일 동 카테고리별 AI 요약
+## 5. 단일 동 카테고리별 AI 분석 요약
 
-### `POST /api/v1/regions/ai-summary/categories`
+### `POST /api/v1/regions/{region_code}/analysis-summaries`
 
-동 1개의 생활편의·안전·소음·인구·교통 요약을 카테고리별로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도를 근거로 Gemini RAG 요약을 생성합니다.
+동 1개의 소음·안전·생활편의·교통·주거비·인구 요약을 카테고리 키별 객체로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도만 근거로 하며 지하철 정보를 포함하지 않습니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -273,20 +275,18 @@ Content-Type: application/json
 
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
-| - | - | - | - | - |
+| region_code | path | string | Y | 10자리 법정동 코드 |
 
 ### Body
 ```json
 {
-  "region_code": "1111010200",
-  "categories": ["convenience", "safety", "noise", "population", "traffic"]
+  "categories": ["noise", "safety", "convenience", "traffic", "housing", "demographics"]
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `region_code` | string | Y | 10자리 법정동 코드 |
-| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 5개 반환 |
+| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 6개 반환 |
 
 ---
 
@@ -298,28 +298,24 @@ Content-Type: application/json
   "region_code": "1111010200",
   "region_name": "신교동",
   "data_version": "2026.08-percentile-v1",
-  "summaries": [
-    {
-      "category_key": "traffic",
-      "title": "교통",
-      "available": true,
+  "summaries": {
+    "traffic": {
       "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
       "mentioned_metrics": ["commute_bus_passenger_density"],
       "data_warning": false
     }
-  ]
+  },
+  "data_warning": false
 }
 ```
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `summaries` | object[] | 요청한 카테고리 순서의 요약 목록 |
-| `summaries[].category_key` | string | 카테고리 키 |
-| `summaries[].title` | string | 화면 표시용 카테고리명 |
-| `summaries[].available` | boolean | 데이터·요약 제공 가능 여부 |
-| `summaries[].summary` | string | 카테고리 요약 문장 |
-| `summaries[].mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
-| `summaries[].data_warning` | boolean | 데이터 주의 여부 |
+| `summaries` | object | 카테고리 키로 바로 접근할 수 있는 요약 객체 |
+| `summaries.{category}.summary` | string | 카테고리 요약 문장 |
+| `summaries.{category}.mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
+| `summaries.{category}.data_warning` | boolean | 해당 카테고리 데이터 주의 여부 |
+| `data_warning` | boolean | 카테고리 중 하나라도 주의가 필요한 경우 `true` |
 
 ---
 
