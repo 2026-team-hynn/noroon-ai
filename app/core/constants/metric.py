@@ -1,11 +1,20 @@
 class MetricKey:
 
     # Housing
-    OFFICETEL_MODE = "officetel_mode"
-    ROWHOUSE_MODE = "rowhouse_mode"
-    APARTMENT_MODE = "apartment_mode"
-    HOUSING_COST = "housing_cost"
-    HOUSING_MONTHLY_COST = "housing_monthly_cost"
+    HOUSING_JEONSE_DEPOSIT = "housing_jeonse_deposit"
+    HOUSING_MONTHLY_RENT = "housing_monthly_rent"
+    OFFICETEL_JEONSE_DEPOSIT = "officetel_jeonse_deposit"
+    ROWHOUSE_JEONSE_DEPOSIT = "rowhouse_jeonse_deposit"
+    APARTMENT_JEONSE_DEPOSIT = "apartment_jeonse_deposit"
+    OFFICETEL_MONTHLY_RENT = "officetel_monthly_rent"
+    ROWHOUSE_MONTHLY_RENT = "rowhouse_monthly_rent"
+    APARTMENT_MONTHLY_RENT = "apartment_monthly_rent"
+    OFFICETEL_JEONSE_COUNT = "officetel_jeonse_count"
+    ROWHOUSE_JEONSE_COUNT = "rowhouse_jeonse_count"
+    APARTMENT_JEONSE_COUNT = "apartment_jeonse_count"
+    OFFICETEL_MONTHLY_COUNT = "officetel_monthly_count"
+    ROWHOUSE_MONTHLY_COUNT = "rowhouse_monthly_count"
+    APARTMENT_MONTHLY_COUNT = "apartment_monthly_count"
 
     # Noise
     NOISE_COMPLAINT_COUNT = "noise_complaint_count"

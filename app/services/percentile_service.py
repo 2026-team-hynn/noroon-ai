@@ -259,3 +259,25 @@ class PercentileService:
             previous_value = value
 
         return ranked
+
+    @staticmethod
+    def build_display_percentile(
+        rank_order: int,
+        cohort_size: int,
+        top_percent: Decimal,
+    ) -> tuple[str, Decimal]:
+        if cohort_size <= 0:
+            raise ValueError("cohort_size must be positive")
+
+        if top_percent <= Decimal("50"):
+            return "상위", top_percent.quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP,
+            )
+
+        bottom_percent = (
+            Decimal(cohort_size - rank_order + 1)
+            * Decimal("100")
+            / Decimal(cohort_size)
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return "하위", bottom_percent

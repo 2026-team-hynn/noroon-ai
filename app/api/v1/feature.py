@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
+from fastapi import Query
+from typing import Literal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.repositories.similarity_repository import (
@@ -86,6 +88,7 @@ from app.schemas.feature import (
     RegionCategorySummaryResponse,
 )
 from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
+from app.services.percentile_service import PercentileService
 
 router = APIRouter(
     prefix="/regions",
@@ -564,6 +567,13 @@ def get_region_percentiles(
         definition = definitions.get(row.metric_key)
         if definition is None:
             continue
+        percentile_label, display_percent = (
+            PercentileService.build_display_percentile(
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+            )
+        )
         metrics.append(
             MetricPercentileItem(
                 category_key=row.category_key,
@@ -576,6 +586,8 @@ def get_region_percentiles(
                 rank_order=row.rank_order,
                 cohort_size=row.cohort_size,
                 top_percent=row.top_percent,
+                percentile_label=percentile_label,
+                display_percent=display_percent,
                 data_version=row.data_version,
             )
         )
@@ -586,17 +598,27 @@ def get_region_percentiles(
     }
     metrics.sort(key=lambda item: metric_order.get(item.metric_key, 999))
 
-    categories = [
-        CategoryPercentileItem(
-            category_key=row.category_key,
-            category_score=row.category_score,
-            rank_order=row.rank_order,
-            cohort_size=row.cohort_size,
-            top_percent=row.top_percent,
-            feature_version=row.feature_version,
+    categories = []
+    for row in category_rows:
+        percentile_label, display_percent = (
+            PercentileService.build_display_percentile(
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+            )
         )
-        for row in category_rows
-    ]
+        categories.append(
+            CategoryPercentileItem(
+                category_key=row.category_key,
+                category_score=row.category_score,
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+                percentile_label=percentile_label,
+                display_percent=display_percent,
+                feature_version=row.feature_version,
+            )
+        )
     category_order = {
         "convenience": 0,
         "safety": 1,
@@ -868,6 +890,7 @@ def get_similar_regions(
 )
 def get_region_recommendations(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = db.query(Region).filter(Region.region_code == region_code).first()
@@ -904,11 +927,13 @@ def get_region_recommendations(
     return RegionRecommendationResponse(
         region_code=region.region_code,
         region_name=region.region_name,
+        contract_type=contract_type,
         feature_version=feature.feature_version,
         recommendations=RegionRecommendationBuilder.build(
             db=db,
             region_code=region_code,
             feature_version=feature.feature_version,
+            contract_type=contract_type,
         ),
     )
 
@@ -924,6 +949,7 @@ def get_region_recommendations(
 )
 def get_housing_visualization(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = (
@@ -948,13 +974,21 @@ def get_housing_visualization(
     result = HousingVisualizationBuilder.build(
         db=db,
         region_code=region_code,
+        contract_type=contract_type,
     )
 
     return HousingVisualizationResponse(
         region_code=region.region_code,
         region_name=region.region_name,
-        data_period_start="2024-08",
-        data_period_end="2025-07",
+        contract_type=contract_type,
+        data_period_start=(
+            f"{HousingVisualizationBuilder.DEAL_YMDS[0][:4]}-"
+            f"{HousingVisualizationBuilder.DEAL_YMDS[0][4:]}"
+        ),
+        data_period_end=(
+            f"{HousingVisualizationBuilder.DEAL_YMDS[-1][:4]}-"
+            f"{HousingVisualizationBuilder.DEAL_YMDS[-1][4:]}"
+        ),
         housing=result["region"],
         seoul_average={
             "officetel": (result["seoul"]["officetel"]["average"]),

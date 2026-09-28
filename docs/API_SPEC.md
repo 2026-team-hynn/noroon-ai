@@ -297,7 +297,7 @@ Content-Type: application/json
 {
   "region_code": "1111010200",
   "region_name": "신교동",
-  "data_version": "2026.08-percentile-v1",
+  "data_version": "2026.08-percentile-v2",
   "summaries": {
     "traffic": {
       "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
@@ -598,6 +598,8 @@ Content-Type: application/json
       "rank_order": 12,
       "cohort_size": 467,
       "top_percent": 2.57,
+      "percentile_label": "상위",
+      "display_percent": 2.57,
       "data_version": "2026"
     }
   ],
@@ -608,6 +610,8 @@ Content-Type: application/json
       "rank_order": 20,
       "cohort_size": 467,
       "top_percent": 4.28,
+      "percentile_label": "상위",
+      "display_percent": 4.28,
       "feature_version": "2026.08"
     }
   ],
@@ -634,10 +638,14 @@ Content-Type: application/json
 | `metrics[].rank_order` | integer | 서울 467개 동 내 순위 |
 | `metrics[].cohort_size` | integer | 비교 모집단 수 |
 | `metrics[].top_percent` | number | 상위 백분율 |
+| `metrics[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
+| `metrics[].display_percent` | number | 상세페이지 태그에 표시할 백분율 |
 | `metrics[].data_version` | string | 원천 지표 데이터 버전 |
 | `categories` | object[] | 카테고리 점수 백분위 목록 |
 | `categories[].category_score` | number | 카테고리 점수 |
 | `categories[].top_percent` | number | 카테고리 상위 백분율 |
+| `categories[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
+| `categories[].display_percent` | number | 상세페이지 태그에 표시할 백분율 |
 | `traffic` | object | 교통 지표 제공 상태 |
 | `traffic.available` | boolean | 출퇴근 버스 이용 밀도 데이터 제공 여부 |
 | `traffic.message` | string | 교통 지표 안내 문구 |
@@ -927,7 +935,7 @@ Content-Type: application/json
 카테고리별 5개 추천 동을 반환합니다.
 
 - `score`: 기존 유사지역 10개 중 노른점수 높은 순 5개
-- `housing`: 오피스텔·다세대·아파트 값 중 0을 제외한 평균 주거비가 가까운 5개
+- `housing`: 선택한 계약 유형의 대표 전세금 또는 대표 월세가 가까운 5개
 - `commute_bus`: 오전·오후 버스 이용객을 동 면적으로 보정한 평균 밀도가 가까운 5개
 
 주거비·버스 밀도 차이는 소수점 첫째 자리까지 비교하며, 동률은 노른점수 내림차순입니다.
@@ -946,6 +954,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -961,6 +970,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
+  "contract_type": "monthly",
   "feature_version": "2026.08",
   "recommendations": {
     "score": [
@@ -979,7 +989,7 @@ Content-Type: application/json
         "region_name": "천호동",
         "rank": 1,
         "base_score": 67.01,
-        "comparison_value": 2812.5,
+        "comparison_value": 70.0,
         "difference": 0.0
       }
     ],
@@ -997,22 +1007,23 @@ Content-Type: application/json
 }
 ```
 
-`comparison_value`는 `housing`에서 평균 주거비, `commute_bus`에서 출퇴근 버스 밀도입니다. `score`에서는 사용하지 않아 `null`입니다.
+`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `commute_bus`에서 출퇴근 버스 밀도입니다. `score`에서는 사용하지 않아 `null`입니다. 주거 금액 단위는 만 원입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `region_code` | string | 조회한 법정동 코드 |
 | `region_name` | string | 조회한 법정동 이름 |
+| `contract_type` | string | 주거비 추천에 적용한 계약 유형 |
 | `feature_version` | string | 노른점수 피처 버전 |
 | `recommendations` | object | `score`, `housing`, `commute_bus` 카테고리별 목록 |
 | `recommendations.score` | object[] | 기존 유사지역 10개 중 노른점수 상위 5개 |
-| `recommendations.housing` | object[] | 평균 주거비 차이가 가까운 5개 |
+| `recommendations.housing` | object[] | 대표 전세금 또는 대표 월세 차이가 가까운 5개 |
 | `recommendations.commute_bus` | object[] | 출퇴근 버스 밀도 차이가 가까운 5개 |
 | `recommendations.*[].region_code` | string | 추천 법정동 코드 |
 | `recommendations.*[].region_name` | string | 추천 법정동 이름 |
 | `recommendations.*[].rank` | integer | 카테고리 내 순위 |
 | `recommendations.*[].base_score` | number | 추천 동의 노른점수 |
-| `recommendations.*[].comparison_value` | number \| null | 평균 주거비 또는 버스 밀도. `score`는 `null` |
+| `recommendations.*[].comparison_value` | number \| null | 선택한 주거 금액 또는 버스 밀도. `score`는 `null` |
 | `recommendations.*[].difference` | number \| null | 선택 동과의 값 차이. `score`는 `null` |
 
 ---
@@ -1035,7 +1046,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/housing/visualization`
 
-주택 유형별 대표 주거비와 서울 평균을 반환합니다.
+계약 유형에 따라 주택 유형별 대표 전세금 또는 대표 월세와 서울 평균을 반환합니다. 전세는 보증금만, 월세는 보증금을 제외한 월세액만 사용합니다.
 
 ## Request
 
@@ -1051,6 +1062,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -1066,27 +1078,29 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "data_period_start": "2024-08",
+  "contract_type": "monthly",
+  "data_period_start": "2020-08",
   "data_period_end": "2025-07",
   "housing": {
-    "officetel": { "count": 4, "value": 3200.0 },
-    "rowhouse": { "count": 8, "value": 2100.0 },
-    "apartment": { "count": 12, "value": 5400.0 }
+    "officetel": { "count": 4, "value": 70.0 },
+    "rowhouse": { "count": 8, "value": 55.0 },
+    "apartment": { "count": 12, "value": 100.0 }
   },
   "seoul_average": {
-    "officetel": 2800.0,
-    "rowhouse": 1900.0,
-    "apartment": 5100.0
+    "officetel": 66.75,
+    "rowhouse": 55.15,
+    "apartment": 101.29
   }
 }
 ```
 
-`value`는 해당 유형의 거래가 없으면 `null`이며, `count`는 사용된 거래 수입니다.
+`value`는 해당 유형의 거래가 없으면 `null`이며, `count`는 사용된 거래 수입니다. `contract_type=jeonse`의 금액 단위는 억 원, `contract_type=monthly`의 금액 단위는 만 원/월입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `region_code` | string | 법정동 코드 |
 | `region_name` | string | 법정동 이름 |
+| `contract_type` | string | 조회에 적용한 계약 유형 |
 | `data_period_start` | string | 거래 데이터 시작 월 (`YYYY-MM`) |
 | `data_period_end` | string | 거래 데이터 종료 월 (`YYYY-MM`) |
 | `housing` | object | 동의 주택 유형별 대표 주거비 |
@@ -1094,9 +1108,9 @@ Content-Type: application/json
 | `housing.rowhouse` | object | 다세대·연립 거래 통계 |
 | `housing.apartment` | object | 아파트 거래 통계 |
 | `housing.*.count` | integer | 해당 유형 거래 수 |
-| `housing.*.value` | number \| null | 해당 유형 대표 주거비 |
+| `housing.*.value` | number \| null | 대표 전세금(억 원) 또는 대표 월세(만 원/월) |
 | `seoul_average` | object | 서울 전체 유형별 평균 주거비 |
-| `seoul_average.*` | number \| null | 유형별 서울 평균 주거비 |
+| `seoul_average.*` | number \| null | 계약 유형에 따른 서울 평균 금액 |
 
 ---
 

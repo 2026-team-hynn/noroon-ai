@@ -26,9 +26,8 @@ class FeatureVectorBuilder:
         - traffic_score
 
     Housing
-        - officetel_mode
-        - rowhouse_mode
-        - apartment_mode
+        - housing_jeonse_deposit
+        - housing_monthly_rent
 
     Population
         - male_ratio
@@ -155,9 +154,8 @@ class FeatureVectorBuilder:
         # ==================================================
 
         housing_metrics = [
-            MetricKey.OFFICETEL_MODE,
-            MetricKey.ROWHOUSE_MODE,
-            MetricKey.APARTMENT_MODE,
+            MetricKey.HOUSING_JEONSE_DEPOSIT,
+            MetricKey.HOUSING_MONTHLY_RENT,
         ]
 
         for metric_key in housing_metrics:

@@ -1,10 +1,9 @@
-from collections import Counter
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.repositories.raw_dataset_repository import (
-    RawDatasetRepository,
-)
+from app.core.config import settings
+from app.models.cleaned_dataset_value import CleanedDatasetValue
 
 
 class HousingVisualizationBuilder:
@@ -15,19 +14,11 @@ class HousingVisualizationBuilder:
         "apartment",
     )
 
-    DEAL_YMDS = (
-        "202408",
-        "202409",
-        "202410",
-        "202411",
-        "202412",
-        "202501",
-        "202502",
-        "202503",
-        "202504",
-        "202505",
-        "202506",
-        "202507",
+    end = datetime.strptime(settings.HOUSING_DEAL_YMD, "%Y%m")
+    end_index = end.year * 12 + end.month - 1
+    DEAL_YMDS = tuple(
+        f"{index // 12:04d}{index % 12 + 1:02d}"
+        for index in range(end_index - 59, end_index + 1)
     )
 
     @classmethod
@@ -35,76 +26,67 @@ class HousingVisualizationBuilder:
         cls,
         db: Session,
         region_code: str,
+        contract_type: str,
     ) -> dict:
 
-        region_result = {}
-
-        for housing_type in cls.HOUSING_TYPES:
-
-            region_values = (
-                RawDatasetRepository
-                .find_housing_values_by_region_deal_ymds(
-                    db=db,
-                    region_code=region_code,
-                    housing_type=housing_type,
-                    deal_ymds=cls.DEAL_YMDS,
-                )
+        value_suffix = (
+            "jeonse_deposit" if contract_type == "jeonse" else "monthly_rent"
+        )
+        count_suffix = (
+            "jeonse_count" if contract_type == "jeonse" else "monthly_count"
+        )
+        metric_keys = tuple(
+            key
+            for housing_type in cls.HOUSING_TYPES
+            for key in (
+                f"{housing_type}_{value_suffix}",
+                f"{housing_type}_{count_suffix}",
             )
-
-            region_result[housing_type] = (
-                cls._build_region_statistics(
-                    region_values,
-                )
+        )
+        rows = (
+            db.query(CleanedDatasetValue)
+            .filter(
+                CleanedDatasetValue.dataset_code == "housing",
+                CleanedDatasetValue.data_version == settings.DATA_VERSION,
+                CleanedDatasetValue.metric_key.in_(metric_keys),
             )
-
-        seoul_result = {}
-
-        for housing_type in cls.HOUSING_TYPES:
-
-            count, average = (
-                RawDatasetRepository
-                .find_housing_stats_seoul_deal_ymds(
-                    db=db,
-                    housing_type=housing_type,
-                    deal_ymds=cls.DEAL_YMDS,
-                )
+            .all()
+        )
+        region_metrics = {
+            row.metric_key: float(row.metric_value)
+            for row in rows
+            if row.region_code == region_code
+        }
+        region_result = {
+            housing_type: {
+                "count": int(region_metrics.get(f"{housing_type}_{count_suffix}", 0)),
+                "value": region_metrics.get(f"{housing_type}_{value_suffix}"),
+            }
+            for housing_type in cls.HOUSING_TYPES
+        }
+        values_by_metric = {
+            f"{housing_type}_{value_suffix}": []
+            for housing_type in cls.HOUSING_TYPES
+        }
+        for row in rows:
+            if row.metric_key in values_by_metric:
+                values_by_metric[row.metric_key].append(float(row.metric_value))
+        seoul_result = {
+            housing_type: cls._build_seoul_statistics(
+                count=len(values_by_metric[f"{housing_type}_{value_suffix}"]),
+                average=(
+                    sum(values_by_metric[f"{housing_type}_{value_suffix}"])
+                    / len(values_by_metric[f"{housing_type}_{value_suffix}"])
+                    if values_by_metric[f"{housing_type}_{value_suffix}"]
+                    else None
+                ),
             )
-
-            seoul_result[housing_type] = (
-                cls._build_seoul_statistics(
-                    count=count,
-                    average=average,
-                )
-            )
+            for housing_type in cls.HOUSING_TYPES
+        }
 
         return {
             "region": region_result,
             "seoul": seoul_result,
-        }
-
-    @staticmethod
-    def _build_region_statistics(
-        values: list[float],
-    ) -> dict:
-
-        if not values:
-
-            return {
-                "count": 0,
-                "value": None,
-            }
-
-        mode = (
-            Counter(values)
-            .most_common(1)[0][0]
-        )
-
-        return {
-            "count": len(values),
-            "value": round(
-                mode,
-                2,
-            ),
         }
 
     @staticmethod

@@ -1,13 +1,8 @@
 from collections import Counter
+from decimal import Decimal, ROUND_HALF_UP
 
 
 class HousingAggregator:
-
-    METRIC_TYPES = (
-        "officetel",
-        "rowhouse",
-        "apartment",
-    )
 
     @classmethod
     def build_metrics(
@@ -16,87 +11,29 @@ class HousingAggregator:
     ) -> dict[str, float]:
 
         metrics = {}
+        jeonse_deposits = [
+            row.get("deposit")
+            for row in rows
+            if (row.get("monthly_rent") or 0) == 0
+            and (row.get("deposit") or 0) > 0
+        ]
+        monthly_rents = [
+            row.get("monthly_rent")
+            for row in rows
+            if (row.get("monthly_rent") or 0) > 0
+        ]
 
-        values = []
-
-        for housing_type in cls.METRIC_TYPES:
-
-            mode = cls.get_mode_monthly_cost(
-                rows=rows,
-                housing_type=housing_type,
-            )
-
-            if mode is None:
-                continue
-
-            metric_key = (
-                f"{housing_type}_mode"
-            )
-
-            metrics[metric_key] = mode
-
-            values.append(mode)
-
-        if values:
-
-            metrics["housing_cost"] = (
-                cls.get_average_cost(values)
+        if jeonse_deposits:
+            metrics["housing_jeonse_deposit"] = (
+                Decimal(str(cls.get_mode(jeonse_deposits))) / Decimal("10000")
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if monthly_rents:
+            metrics["housing_monthly_rent"] = cls.get_mode(
+                monthly_rents
             )
 
         return metrics
 
     @staticmethod
-    def get_mode_monthly_cost(
-        rows: list[dict],
-        housing_type: str,
-    ) -> float | None:
-
-        costs = []
-
-        for row in rows:
-
-            if (
-                row.get("housing_type")
-                != housing_type
-            ):
-                continue
-
-            monthly_cost = row.get(
-                "monthly_cost"
-            )
-
-            if monthly_cost is None:
-                continue
-
-            if monthly_cost <= 0:
-                continue
-
-            costs.append(
-                monthly_cost
-            )
-
-        if not costs:
-            return None
-
-        return Counter(
-            costs
-        ).most_common(1)[0][0]
-
-    @staticmethod
-    def get_average_cost(
-        values: list[float],
-    ) -> float:
-
-        values = [
-            value
-            for value in values
-            if value > 0
-        ]
-
-        if not values:
-            return 0
-
-        return (
-            sum(values)
-            / len(values)
-        )
+    def get_mode(values: list[float]) -> float:
+        return Counter(values).most_common(1)[0][0]

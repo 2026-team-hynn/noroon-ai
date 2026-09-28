@@ -88,6 +88,8 @@ class MetricPercentileItem(BaseModel):
     rank_order: int
     cohort_size: int
     top_percent: float
+    percentile_label: Literal["상위", "하위"]
+    display_percent: float
     data_version: str
 
 
@@ -97,6 +99,8 @@ class CategoryPercentileItem(BaseModel):
     rank_order: int
     cohort_size: int
     top_percent: float
+    percentile_label: Literal["상위", "하위"]
+    display_percent: float
     feature_version: str
 
 
@@ -219,6 +223,7 @@ class HousingVisualizationSeoulAverage(BaseModel):
 class HousingVisualizationResponse(BaseModel):
     region_code: str
     region_name: str
+    contract_type: Literal["jeonse", "monthly"]
 
     data_period_start: str
     data_period_end: str
@@ -260,6 +265,7 @@ class RegionRecommendationItem(BaseModel):
 class RegionRecommendationResponse(BaseModel):
     region_code: str
     region_name: str
+    contract_type: Literal["jeonse", "monthly"]
     feature_version: str
     recommendations: dict[str, list[RegionRecommendationItem]]
 
