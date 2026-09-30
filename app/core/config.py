@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     FEATURE_VERSION: str = "2026.08"
     POPULATION_DATA_VERSION: str = "202607"
     MODEL_VERSION: str = "basic-v1"
+    SIMILARITY_MODEL_VERSION: str = "similarity-v2"
     SIMILARITY_TOP_N: int = 10
     HOUSING_DEAL_YMD: str = "202507"
     COMMERCIAL_STANDARD_YM: str = "202503"

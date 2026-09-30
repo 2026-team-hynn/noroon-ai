@@ -13,6 +13,9 @@ from app.models.region_score_snapshot import (
 )
 
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.constants.metric import MetricKey
+from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
 from app.models.region_feature import RegionFeature
 from app.models.region_category_percentile_snapshot import (
@@ -783,6 +786,7 @@ def get_region_comparison(
 )
 def get_similar_regions(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = (
@@ -831,13 +835,14 @@ def get_similar_regions(
 
     feature_version = feature.feature_version
 
-    model_version = "basic-v1"
+    model_version = settings.SIMILARITY_MODEL_VERSION
 
     rows = similarity_repository.get_similar_regions(
         db=db,
         region_code=region_code,
         feature_version=feature_version,
         model_version=model_version,
+        contract_type=contract_type,
     )
 
     if not rows:
@@ -870,11 +875,30 @@ def get_similar_regions(
             )
         )
 
+    housing_metric_key = (
+        MetricKey.HOUSING_JEONSE_DEPOSIT
+        if contract_type == "jeonse"
+        else MetricKey.HOUSING_MONTHLY_RENT
+    )
+    housing_metric_applied = (
+        db.query(CleanedDatasetValue.id)
+        .filter(
+            CleanedDatasetValue.region_code == region_code,
+            CleanedDatasetValue.metric_key == housing_metric_key,
+            CleanedDatasetValue.data_version == settings.DATA_VERSION,
+        )
+        .first()
+        is not None
+    )
+
     return SimilarRegionResponse(
         region_code=region.region_code,
         region_name=region.region_name,
+        contract_type=contract_type,
         feature_version=feature_version,
         model_version=model_version,
+        housing_metric_applied=housing_metric_applied,
+        data_warning=not housing_metric_applied,
         similar_regions=similar_regions,
     )
 

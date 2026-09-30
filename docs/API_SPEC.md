@@ -847,7 +847,11 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/similar`
 
-기존 혼합 피처 유사도 모델(`basic-v1`)로 계산된 유사지역 최대 10개를 반환합니다.
+온보딩에서 선택한 계약 유형에 맞춰 전세금 또는 월세액 하나만 반영한
+유사도 모델(`similarity-v2`)의 유사지역 최대 10개를 반환합니다.
+
+선택한 거주비 metric이 조회 동에 없으면 거주비 차원을 제외한 공통 피처로
+계산하며, 이 경우 `housing_metric_applied=false`, `data_warning=true`입니다.
 
 ## Request
 
@@ -863,6 +867,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -878,8 +883,11 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
+  "contract_type": "jeonse",
   "feature_version": "2026.08",
-  "model_version": "basic-v1",
+  "model_version": "similarity-v2",
+  "housing_metric_applied": true,
+  "data_warning": false,
   "similar_regions": [
     {
       "region_code": "1144011200",
@@ -897,8 +905,11 @@ Content-Type: application/json
 | --- | --- | --- |
 | `region_code` | string | 조회한 법정동 코드 |
 | `region_name` | string | 조회한 법정동 이름 |
+| `contract_type` | string | 유사도 계산에 적용한 계약 유형 |
 | `feature_version` | string | 유사도 계산에 사용한 피처 버전 |
 | `model_version` | string | 유사도 모델 버전 |
+| `housing_metric_applied` | boolean | 선택한 거주비 metric 반영 여부 |
+| `data_warning` | boolean | 거주비 결측으로 공통 피처 fallback을 사용했는지 여부 |
 | `similar_regions` | object[] | 유사지역 목록. 현재 최대 10개 |
 | `similar_regions[].region_code` | string | 유사 법정동 코드 |
 | `similar_regions[].region_name` | string | 유사 법정동 이름 |

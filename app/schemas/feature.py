@@ -315,7 +315,10 @@ class SimilarRegionResponse(BaseModel):
     region_code: str
     region_name: str
 
+    contract_type: Literal["jeonse", "monthly"]
     feature_version: str
     model_version: str
+    housing_metric_applied: bool
+    data_warning: bool
 
     similar_regions: list[SimilarRegionItem]

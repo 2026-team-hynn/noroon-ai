@@ -26,19 +26,22 @@ class SimilarityService:
         housing_data_version: str,
         population_data_version: str,
         model_version: str,
+        contract_type: str,
         top_n: int,
     ) -> int:
-        vectors = self.vector_builder.build_all(
+        common_vectors, housing_values = self.vector_builder.build_all(
             db=db,
             feature_version=feature_version,
             housing_data_version=(housing_data_version),
             population_data_version=(population_data_version),
+            contract_type=contract_type,
         )
 
         self.repository.delete_version(
             db=db,
             feature_version=feature_version,
             model_version=model_version,
+            contract_type=contract_type,
         )
         db.flush()
 
@@ -47,19 +50,37 @@ class SimilarityService:
         for (
             region_code,
             source_vector,
-        ) in vectors.items():
+        ) in common_vectors.items():
             similarity_results = []
+            source_housing = housing_values.get(region_code)
+            housing_metric_applied = source_housing is not None
 
             for (
                 target_region_code,
                 target_vector,
-            ) in vectors.items():
+            ) in common_vectors.items():
                 if region_code == target_region_code:
                     continue
 
+                if housing_metric_applied:
+                    target_housing = housing_values.get(target_region_code)
+                    if target_housing is None:
+                        continue
+                    compared_source_vector = [
+                        *source_vector,
+                        source_housing,
+                    ]
+                    compared_target_vector = [
+                        *target_vector,
+                        target_housing,
+                    ]
+                else:
+                    compared_source_vector = source_vector
+                    compared_target_vector = target_vector
+
                 similarity_score = self.calculator.calculate(
-                    source_vector=source_vector,
-                    target_vector=target_vector,
+                    source_vector=compared_source_vector,
+                    target_vector=compared_target_vector,
                 )
 
                 similarity_results.append(
@@ -70,8 +91,10 @@ class SimilarityService:
                 )
 
             similarity_results.sort(
-                key=lambda item: (item["similarity_score"]),
-                reverse=True,
+                key=lambda item: (
+                    -item["similarity_score"],
+                    item["similar_region_code"],
+                )
             )
 
             top_results = similarity_results[:top_n]
@@ -91,6 +114,7 @@ class SimilarityService:
                     similarity_score=(item["similarity_score"]),
                     feature_version=feature_version,
                     model_version=model_version,
+                    contract_type=contract_type,
                 )
 
                 saved_count += 1

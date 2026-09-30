@@ -13,12 +13,14 @@ class SimilarityRepository:
         db: Session,
         feature_version: str,
         model_version: str,
+        contract_type: str,
     ) -> int:
         return (
             db.query(RegionSimilarity)
             .filter(
                 RegionSimilarity.feature_version == feature_version,
                 RegionSimilarity.model_version == model_version,
+                RegionSimilarity.contract_type == contract_type,
             )
             .delete(synchronize_session=False)
         )
@@ -36,6 +38,7 @@ class SimilarityRepository:
         similarity_score: float,
         feature_version: str,
         model_version: str,
+        contract_type: str,
     ) -> RegionSimilarity:
 
         entity = (
@@ -49,6 +52,8 @@ class SimilarityRepository:
                 == feature_version,
                 RegionSimilarity.model_version
                 == model_version,
+                RegionSimilarity.contract_type
+                == contract_type,
             )
             .first()
         )
@@ -59,6 +64,7 @@ class SimilarityRepository:
                 similar_region_code=similar_region_code,
                 feature_version=feature_version,
                 model_version=model_version,
+                contract_type=contract_type,
             )
 
             db.add(entity)
@@ -81,6 +87,7 @@ class SimilarityRepository:
         region_code: str,
         feature_version: str,
         model_version: str,
+        contract_type: str,
     ):
 
         return (
@@ -102,6 +109,8 @@ class SimilarityRepository:
                 == feature_version,
                 RegionSimilarity.model_version
                 == model_version,
+                RegionSimilarity.contract_type
+                == contract_type,
             )
             .order_by(
                 RegionSimilarity.rank_order.asc(),

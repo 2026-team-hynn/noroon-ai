@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.constants.metric import MetricKey
 from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
@@ -10,7 +11,7 @@ from app.models.region_similarity import RegionSimilarity
 class RegionRecommendationBuilder:
 
     TOP_N = 5
-    SIMILARITY_MODEL_VERSION = "basic-v1"
+    SIMILARITY_MODEL_VERSION = settings.SIMILARITY_MODEL_VERSION
 
     @classmethod
     def build(
@@ -30,6 +31,7 @@ class RegionRecommendationBuilder:
                 db=db,
                 region_code=region_code,
                 feature_version=feature_version,
+                contract_type=contract_type,
                 scores=scores,
                 names=names,
             ),
@@ -73,6 +75,7 @@ class RegionRecommendationBuilder:
         db: Session,
         region_code: str,
         feature_version: str,
+        contract_type: str,
         scores: dict[str, float],
         names: dict[str, str],
     ) -> list[dict]:
@@ -82,6 +85,7 @@ class RegionRecommendationBuilder:
                 RegionSimilarity.region_code == region_code,
                 RegionSimilarity.feature_version == feature_version,
                 RegionSimilarity.model_version == cls.SIMILARITY_MODEL_VERSION,
+                RegionSimilarity.contract_type == contract_type,
             )
             .all()
         )

@@ -25,9 +25,9 @@ class FeatureVectorBuilder:
         - convenience_score
         - traffic_score
 
-    Housing
-        - housing_jeonse_deposit
-        - housing_monthly_rent
+    Housing (온보딩 계약 유형에 따라 하나만 선택)
+        - jeonse: housing_jeonse_deposit
+        - monthly: housing_monthly_rent
 
     Population
         - male_ratio
@@ -57,7 +57,8 @@ class FeatureVectorBuilder:
         feature_version: str,
         housing_data_version: str,
         population_data_version: str,
-    ) -> dict[str, list[float]]:
+        contract_type: str,
+    ) -> tuple[dict[str, list[float]], dict[str, float]]:
 
         region_codes = (
             db.query(
@@ -71,6 +72,13 @@ class FeatureVectorBuilder:
         )
 
         vectors: dict[str, list[float]] = {}
+        housing_values: dict[str, float] = {}
+        housing_metric_key = self._get_housing_metric_key(contract_type)
+        housing_min, housing_max = self._get_metric_min_max(
+            db=db,
+            metric_key=housing_metric_key,
+            data_version=housing_data_version,
+        )
 
         for (region_code,) in region_codes:
 
@@ -78,15 +86,27 @@ class FeatureVectorBuilder:
                 db=db,
                 region_code=region_code,
                 feature_version=feature_version,
-                housing_data_version=(
-                    housing_data_version
-                ),
                 population_data_version=(
                     population_data_version
                 ),
             )
 
-        return vectors
+            housing_value = self._get_metric_value(
+                db=db,
+                region_code=region_code,
+                metric_key=housing_metric_key,
+                data_version=housing_data_version,
+            )
+            if housing_value is not None:
+                housing_values[region_code] = (
+                    self.normalizer.normalize_min_max(
+                        value=housing_value,
+                        min_value=housing_min,
+                        max_value=housing_max,
+                    )
+                )
+
+        return vectors, housing_values
 
     # ==================================================
     # 단일 Region Vector 생성
@@ -97,7 +117,6 @@ class FeatureVectorBuilder:
         db: Session,
         region_code: str,
         feature_version: str,
-        housing_data_version: str,
         population_data_version: str,
     ) -> list[float]:
 
@@ -148,40 +167,6 @@ class FeatureVectorBuilder:
                 feature.traffic_score
             )
         )
-
-        # ==================================================
-        # Housing
-        # ==================================================
-
-        housing_metrics = [
-            MetricKey.HOUSING_JEONSE_DEPOSIT,
-            MetricKey.HOUSING_MONTHLY_RENT,
-        ]
-
-        for metric_key in housing_metrics:
-
-            value = self._get_metric_value(
-                db=db,
-                region_code=region_code,
-                metric_key=metric_key,
-                data_version=housing_data_version,
-            )
-
-            min_value, max_value = (
-                self._get_metric_min_max(
-                    db=db,
-                    metric_key=metric_key,
-                    data_version=housing_data_version,
-                )
-            )
-
-            vector.append(
-                self.normalizer.normalize_min_max(
-                    value=value,
-                    min_value=min_value,
-                    max_value=max_value,
-                )
-            )
 
         # ==================================================
         # Population
@@ -259,6 +244,14 @@ class FeatureVectorBuilder:
             )
 
         return vector
+
+    @staticmethod
+    def _get_housing_metric_key(contract_type: str) -> str:
+        if contract_type == "jeonse":
+            return MetricKey.HOUSING_JEONSE_DEPOSIT
+        if contract_type == "monthly":
+            return MetricKey.HOUSING_MONTHLY_RENT
+        raise ValueError(f"Unsupported contract_type: {contract_type}")
 
     # ==================================================
     # Metric Value
