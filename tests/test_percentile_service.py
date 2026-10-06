@@ -58,7 +58,7 @@ def test_display_percentile_keeps_top_half() -> None:
         rank_order=12,
         cohort_size=467,
         top_percent=Decimal("2.57"),
-    ) == ("상위", Decimal("2.57"))
+    ) == ("상위", 3)
 
 
 def test_display_percentile_converts_bottom_half() -> None:
@@ -66,7 +66,7 @@ def test_display_percentile_converts_bottom_half() -> None:
         rank_order=415,
         cohort_size=467,
         top_percent=Decimal("88.87"),
-    ) == ("하위", Decimal("11.35"))
+    ) == ("하위", 11)
 
 
 def test_display_percentile_treats_fifty_percent_as_top() -> None:
@@ -74,7 +74,15 @@ def test_display_percentile_treats_fifty_percent_as_top() -> None:
         rank_order=2,
         cohort_size=4,
         top_percent=Decimal("50.00"),
-    ) == ("상위", Decimal("50.00"))
+    ) == ("상위", 50)
+
+
+def test_display_percentile_caps_odd_cohort_middle_at_fifty() -> None:
+    assert PercentileService.build_display_percentile(
+        rank_order=234,
+        cohort_size=467,
+        top_percent=Decimal("50.11"),
+    ) == ("하위", 50)
 
 
 def test_display_percentile_last_place_is_not_zero() -> None:
@@ -82,4 +90,4 @@ def test_display_percentile_last_place_is_not_zero() -> None:
         rank_order=467,
         cohort_size=467,
         top_percent=Decimal("100.00"),
-    ) == ("하위", Decimal("0.21"))
+    ) == ("하위", 1)

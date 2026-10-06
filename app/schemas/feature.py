@@ -89,7 +89,7 @@ class MetricPercentileItem(BaseModel):
     cohort_size: int
     top_percent: float
     percentile_label: Literal["상위", "하위"]
-    display_percent: float
+    display_percent: int
     data_version: str
 
 
@@ -100,7 +100,7 @@ class CategoryPercentileItem(BaseModel):
     cohort_size: int
     top_percent: float
     percentile_label: Literal["상위", "하위"]
-    display_percent: float
+    display_percent: int
     feature_version: str
 
 

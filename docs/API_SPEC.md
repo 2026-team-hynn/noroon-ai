@@ -593,7 +593,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "calculation_version": "2026.08",
+  "calculation_version": "2026.10-percentile-v3",
   "metrics": [
     {
       "category_key": "safety",
@@ -607,7 +607,7 @@ Content-Type: application/json
       "cohort_size": 467,
       "top_percent": 2.57,
       "percentile_label": "상위",
-      "display_percent": 2.57,
+      "display_percent": 3,
       "data_version": "2026"
     }
   ],
@@ -619,8 +619,8 @@ Content-Type: application/json
       "cohort_size": 467,
       "top_percent": 4.28,
       "percentile_label": "상위",
-      "display_percent": 4.28,
-      "feature_version": "2026.08"
+      "display_percent": 4,
+      "feature_version": "2026.10"
     }
   ],
   "traffic": {
@@ -647,13 +647,13 @@ Content-Type: application/json
 | `metrics[].cohort_size` | integer | 비교 모집단 수 |
 | `metrics[].top_percent` | number | 상위 백분율 |
 | `metrics[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
-| `metrics[].display_percent` | number | 상세페이지 태그에 표시할 백분율 |
+| `metrics[].display_percent` | integer | 상세페이지 태그에 표시할 1~50 정수 백분율 |
 | `metrics[].data_version` | string | 원천 지표 데이터 버전 |
 | `categories` | object[] | 카테고리 점수 백분위 목록 |
 | `categories[].category_score` | number | 카테고리 점수 |
 | `categories[].top_percent` | number | 카테고리 상위 백분율 |
 | `categories[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
-| `categories[].display_percent` | number | 상세페이지 태그에 표시할 백분율 |
+| `categories[].display_percent` | integer | 상세페이지 태그에 표시할 1~50 정수 백분율 |
 | `traffic` | object | 교통 지표 제공 상태 |
 | `traffic.available` | boolean | 버스 이용 밀도와 지하철 접근성 데이터 제공 여부 |
 | `traffic.message` | string | 교통 지표 안내 문구 |

@@ -265,19 +265,25 @@ class PercentileService:
         rank_order: int,
         cohort_size: int,
         top_percent: Decimal,
-    ) -> tuple[str, Decimal]:
+    ) -> tuple[str, int]:
         if cohort_size <= 0:
             raise ValueError("cohort_size must be positive")
 
         if top_percent <= Decimal("50"):
-            return "상위", top_percent.quantize(
-                Decimal("0.01"),
-                rounding=ROUND_HALF_UP,
+            label = "상위"
+            calculated_percent = top_percent
+        else:
+            label = "하위"
+            calculated_percent = (
+                Decimal(cohort_size - rank_order + 1)
+                * Decimal("100")
+                / Decimal(cohort_size)
             )
 
-        bottom_percent = (
-            Decimal(cohort_size - rank_order + 1)
-            * Decimal("100")
-            / Decimal(cohort_size)
-        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        return "하위", bottom_percent
+        rounded_percent = int(
+            calculated_percent.quantize(
+                Decimal("1"),
+                rounding=ROUND_HALF_UP,
+            )
+        )
+        return label, max(1, min(50, rounded_percent))
