@@ -190,13 +190,15 @@ Content-Type: application/json
 ### Body
 ```json
 {
-  "region_codes": ["1111010100", "1111010200"]
+  "region_codes": ["1111010100", "1111010200"],
+  "contract_type": "jeonse"
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | region_codes | string[] | Y | 비교할 법정동 코드 2~3개 |
+| contract_type | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ---
 
@@ -207,7 +209,8 @@ Content-Type: application/json
 {
   "summary_type": "comparison",
   "region_codes": ["1111010100", "1111010200"],
-  "summary": "두 지역 모두 생활편의 수준은 평균 이상입니다.",
+  "contract_type": "jeonse",
+  "summary": "청운동과 신교동은 안전 측면에서 비슷한 편입니다.",
   "mentioned_metrics": ["cctv_count", "medical_facility_count"],
   "data_warning": false
 }
@@ -217,6 +220,7 @@ Content-Type: application/json
 | --- | --- | --- |
 | summary_type | string | 항상 `comparison` |
 | region_codes | string[] | 비교한 법정동 코드 |
+| contract_type | string | 비교에 적용한 계약 유형 |
 | summary | string | Gemini가 생성한 요약 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
@@ -260,7 +264,7 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ### `POST /api/v1/regions/{region_code}/analysis-summaries`
 
-동 1개의 소음·안전·생활편의·교통·주거비·인구 요약을 카테고리 키별 객체로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도만 근거로 하며 지하철 정보를 포함하지 않습니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
+동 1개의 소음·안전·생활편의·교통·주거비·인구 요약을 카테고리 키별 객체로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -280,13 +284,15 @@ Content-Type: application/json
 ### Body
 ```json
 {
-  "categories": ["noise", "safety", "convenience", "traffic", "housing", "demographics"]
+  "categories": ["noise", "safety", "convenience", "traffic", "housing", "demographics"],
+  "contract_type": "monthly"
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 6개 반환 |
+| `contract_type` | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ---
 
@@ -297,11 +303,12 @@ Content-Type: application/json
 {
   "region_code": "1111010200",
   "region_name": "신교동",
-  "data_version": "2026.08-percentile-v2",
+  "contract_type": "monthly",
+  "data_version": "2026.08-percentile-v3",
   "summaries": {
     "traffic": {
-      "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
-      "mentioned_metrics": ["commute_bus_passenger_density"],
+      "summary": "출퇴근 시간대 버스 이용이 활발하고 지하철 접근성이 좋은 편입니다.",
+      "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score"],
       "data_warning": false
     }
   },
@@ -312,6 +319,7 @@ Content-Type: application/json
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `summaries` | object | 카테고리 키로 바로 접근할 수 있는 요약 객체 |
+| `contract_type` | string | 주거비 요약에 적용한 계약 유형 |
 | `summaries.{category}.summary` | string | 카테고리 요약 문장 |
 | `summaries.{category}.mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
 | `summaries.{category}.data_warning` | boolean | 해당 카테고리 데이터 주의 여부 |
@@ -444,7 +452,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `traffic_score` | number | 출퇴근 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -531,7 +539,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `traffic_score` | number | 출퇴근 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -554,7 +562,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
-생활편의·안전·소음·인구·교통 지표의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도를 기준으로 합니다.
+생활편의·안전·소음·인구·교통 metric의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 기준으로 합니다.
 
 ## Request
 
@@ -617,7 +625,7 @@ Content-Type: application/json
   ],
   "traffic": {
     "available": true,
-    "message": "출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다."
+    "message": "출퇴근 시간대 버스 이용 밀도와 지하철 접근성 데이터를 제공합니다."
   }
 }
 ```
@@ -647,7 +655,7 @@ Content-Type: application/json
 | `categories[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
 | `categories[].display_percent` | number | 상세페이지 태그에 표시할 백분율 |
 | `traffic` | object | 교통 지표 제공 상태 |
-| `traffic.available` | boolean | 출퇴근 버스 이용 밀도 데이터 제공 여부 |
+| `traffic.available` | boolean | 버스 이용 밀도와 지하철 접근성 데이터 제공 여부 |
 | `traffic.message` | string | 교통 지표 안내 문구 |
 
 ---
@@ -732,7 +740,7 @@ Content-Type: application/json
 | `scores.convenience` | object | 생활편의 점수 비교 |
 | `scores.safety` | object | 안전 점수 비교 |
 | `scores.noise` | object | 소음 점수 비교 |
-| `scores.traffic` | object | 출퇴근 버스 이용 밀도 기반 교통 점수 비교 |
+| `scores.traffic` | object | 버스 이용 밀도와 지하철 접근성 기반 교통 점수 비교 |
 | `scores.*.region_score` | number | 해당 법정동 점수 |
 | `scores.*.sigungu_average_score` | number | 소속 자치구 법정동 평균 점수 |
 | `scores.*.seoul_average_score` | number | 서울시 법정동 평균 점수 |
@@ -824,7 +832,7 @@ Content-Type: application/json
 | `*.noise_score` | number | 소음 점수 |
 | `*.safety_score` | number | 안전 점수 |
 | `*.convenience_score` | number | 생활편의 점수 |
-| `*.traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `*.traffic_score` | number | 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `*.base_score` | number | 노른 종합 점수 |
 
 ---

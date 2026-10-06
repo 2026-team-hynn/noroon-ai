@@ -112,6 +112,7 @@ def create_region_ai_summary(
         result = GeminiSummaryService().build(
             db=db,
             region_codes=request.region_codes,
+            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -201,6 +202,7 @@ def create_region_analysis_summaries(
             db=db,
             region_code=region_code,
             categories=request.categories,
+            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -222,6 +224,7 @@ def create_region_comparison_summary(
         result = GeminiSummaryService().build(
             db=db,
             region_codes=request.region_codes,
+            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -230,6 +233,7 @@ def create_region_comparison_summary(
 
     return RegionComparisonSummaryResponse(
         region_codes=request.region_codes,
+        contract_type=request.contract_type,
         summary=result.summary,
         mentioned_metrics=result.mentioned_metrics,
         data_warning=result.data_warning,
@@ -643,7 +647,10 @@ def get_region_percentiles(
         categories=categories,
         traffic=TrafficAvailability(
             available=True,
-            message="출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다.",
+            message=(
+                "출퇴근 시간대 버스 이용 밀도와 지하철 접근성 데이터를 "
+                "제공합니다."
+            ),
         ),
     )
 

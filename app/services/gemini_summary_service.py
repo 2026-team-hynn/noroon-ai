@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.constants.metric_definition import METRIC_DEFINITIONS
 from app.models.region import Region
-from app.models.region_category_percentile_snapshot import RegionCategoryPercentileSnapshot
+from app.models.region_category_percentile_snapshot import (
+    RegionCategoryPercentileSnapshot,
+)
 from app.models.region_metric_percentile_snapshot import RegionMetricPercentileSnapshot
 
 
@@ -38,6 +40,22 @@ class GeminiCategorySummaryOutput(BaseModel):
 
 class GeminiSummaryService:
     MAX_RETRY_COUNT = 3
+    FORBIDDEN_SUMMARY_TERMS = (
+        "지표",
+        "데이터",
+        "수치",
+        "건수",
+        "비율",
+        "백분위",
+        "순위",
+        "점수",
+        "보통",
+        "혼잡도",
+        "밀집도",
+        "CCTV 수",
+        "공사장 수",
+        "설치",
+    )
     DEFAULT_CATEGORY_KEYS = (
         "noise",
         "safety",
@@ -46,6 +64,7 @@ class GeminiSummaryService:
         "housing",
         "demographics",
     )
+
     @staticmethod
     def _generate_structured(prompt: str, response_model: type[BaseModel]) -> BaseModel:
         client = genai.Client(
@@ -76,7 +95,13 @@ class GeminiSummaryService:
             timeout=settings.GEMINI_TIMEOUT_SECONDS,
         )
         return response_model.model_validate_json(interaction.output_text)
-    def build(self, db: Session, region_codes: list[str]) -> GeminiSummaryOutput:
+
+    def build(
+        self,
+        db: Session,
+        region_codes: list[str],
+        contract_type: str | None = None,
+    ) -> GeminiSummaryOutput:
         if len(region_codes) not in {1, 2, 3}:
             raise ValueError("지역은 1개에서 3개까지 선택할 수 있습니다.")
         if len(set(region_codes)) != len(region_codes):
@@ -84,19 +109,29 @@ class GeminiSummaryService:
         if not settings.GEMINI_API_KEY or not settings.GEMINI_FILE_SEARCH_STORE_NAME:
             raise GeminiSummaryError("Gemini RAG 설정이 완료되지 않았습니다.")
 
-        payload = self._build_payload(db=db, region_codes=region_codes)
+        payload = self._build_payload(
+            db=db,
+            region_codes=region_codes,
+            contract_type=contract_type,
+        )
         task_type = "single_summary" if len(region_codes) == 1 else "comparison_summary"
+        if task_type == "comparison_summary":
+            payload = self._build_comparison_payload(payload)
         prompt = (
-            "업로드된 Noroon 지역 요약 규칙을 반드시 따른다. "
-            "입력 JSON의 데이터 외 사실을 만들지 않는다. "
-            "교통은 출퇴근 시간대 버스 이용 밀도만 해석하며 혼잡도·노선 수·지하철 접근성을 추정하지 않는다. "
-            "이 요약은 수치·순위 나열이 아니라 객관 데이터로 지역 성격을 풀어 쓰는 글이다. "
-            "같은 지표 또는 카테고리가 강점인 지역은 반드시 묶어 말한다. "
-            "예를 들어 두 지역의 CCTV가 모두 높으면 각 지역을 따로 반복하지 말고 "
-            "'A동과 B동은 CCTV가 많아 안전 측면에서 강점이 있습니다'처럼 쓴다. "
-            "같은 차원의 '매우 많음'과 '많음' 차이를 반복하지 않는다. "
-            "인구 구성은 payload의 population_highlight만 사용하고, 전체 요약에서 연령대 하나만 언급한다. "
-            "'환경을 공유합니다' 같은 보고서 표현 대신 자연스러운 한국어를 쓴다. "
+            "File Search의 Noroon 규칙 중 task_type에 해당하는 규칙을 따른다. "
+            "입력의 정성 상태만 자연스러운 생활 언어로 풀어 쓴다. "
+            "입력에 없는 사실을 만들지 않는다. "
+            "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, 보통, "
+            "혼잡도, 밀집도, CCTV 수, 공사장 수, 설치를 쓰지 않는다. "
+            "average는 '평범한 수준입니다'로 표현한다. "
+            "입력의 phrase에 있는 생활 표현을 다른 기술 용어로 바꾸지 않는다. "
+            "비교 요약은 required_difference에 지정된 문장만 순서대로 쓴다. "
+            "앞뒤에 설명이나 공통점을 추가하지 않는다. "
+            "세부 metric이나 시설을 나열하지 않는다. "
+            "'다른 두 동'처럼 비교 대상이 명확한 표현을 사용할 수 있다. "
+            "required_difference의 context_sentence가 있으면 먼저 그대로 쓰고, "
+            "sentence와 common_sentences도 반드시 순서대로 그대로 포함한다. "
+            "모든 지역의 공통점만 나열해서는 안 된다. "
             "응답은 지정된 JSON 스키마만 반환한다.\n"
             f"task_type={task_type}\n"
             f"input={json.dumps(payload, ensure_ascii=False)}"
@@ -107,11 +142,55 @@ class GeminiSummaryService:
                 output.mentioned_metrics = self._normalize_mentioned_metrics(
                     output.mentioned_metrics
                 )
+                if task_type == "comparison_summary":
+                    output.summary = self._required_comparison_summary(
+                        payload["required_difference"]
+                    )
+                violations = self._summary_violations(
+                    output.summary,
+                    required_region_names=(
+                        []
+                    ),
+                    required_difference_sentence=(
+                        payload["required_difference"]["sentence"]
+                        if task_type == "comparison_summary"
+                        else None
+                    ),
+                    required_context_sentence=(
+                        payload["required_difference"].get("context_sentence")
+                        if task_type == "comparison_summary"
+                        else None
+                    ),
+                    required_summary=(
+                        self._required_comparison_summary(
+                            payload["required_difference"]
+                        )
+                        if task_type == "comparison_summary"
+                        else None
+                    ),
+                )
+                if violations:
+                    if attempt == self.MAX_RETRY_COUNT - 1:
+                        raise GeminiSummaryError(
+                            "Gemini 요약이 문장 규칙을 충족하지 못했습니다."
+                        )
+                    prompt += (
+                        "\n이전 응답은 다음 이유로 사용할 수 없다: "
+                        + ", ".join(violations)
+                        + ". 모든 규칙을 지켜 다시 작성한다."
+                    )
+                    continue
+                output.mentioned_metrics = self._comparison_mentioned_metrics(
+                    summary=output.summary,
+                    mentioned_metrics=output.mentioned_metrics,
+                )
                 return output
             except Exception as exc:
                 is_rate_limited = "RESOURCE_EXHAUSTED" in str(exc)
                 if not is_rate_limited or attempt == self.MAX_RETRY_COUNT - 1:
-                    raise GeminiSummaryError("Gemini 요약 생성에 실패했습니다.") from exc
+                    raise GeminiSummaryError(
+                        "Gemini 요약 생성에 실패했습니다."
+                    ) from exc
                 time.sleep(2 ** (attempt + 1))
 
         raise GeminiSummaryError("Gemini 요약 생성에 실패했습니다.")
@@ -121,6 +200,7 @@ class GeminiSummaryService:
         db: Session,
         region_code: str,
         categories: list[str] | None = None,
+        contract_type: str | None = None,
     ) -> dict:
         selected_categories = categories or list(self.DEFAULT_CATEGORY_KEYS)
         if not selected_categories:
@@ -130,14 +210,26 @@ class GeminiSummaryService:
         invalid = set(selected_categories) - set(self.DEFAULT_CATEGORY_KEYS)
         if invalid:
             raise ValueError("지원하지 않는 카테고리입니다.")
+        if "housing" in selected_categories and contract_type not in {
+            "jeonse",
+            "monthly",
+        }:
+            raise ValueError("주거비 요약에는 contract_type이 필요합니다.")
 
-        payload = self._build_payload(db=db, region_codes=[region_code])
+        payload = self._build_payload(
+            db=db,
+            region_codes=[region_code],
+            contract_type=contract_type,
+        )
         region_payload = payload["regions"][0]
         summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
         gemini_categories = list(selected_categories)
 
         if gemini_categories:
-            if not settings.GEMINI_API_KEY or not settings.GEMINI_FILE_SEARCH_STORE_NAME:
+            if (
+                not settings.GEMINI_API_KEY
+                or not settings.GEMINI_FILE_SEARCH_STORE_NAME
+            ):
                 raise GeminiSummaryError("Gemini RAG 설정이 완료되지 않았습니다.")
             category_input = []
             for category_key in gemini_categories:
@@ -145,40 +237,88 @@ class GeminiSummaryService:
                 if category_key == "demographics":
                     item["metrics"] = region_payload["demographics_metrics"]
                 else:
-                    item["metrics"] = [
-                        metric for metric in region_payload["metrics"]
+                    candidates = [
+                        metric
+                        for metric in region_payload["metrics"]
                         if metric["category_key"] == category_key
                     ]
-                    item["category"] = next(
-                        (category for category in region_payload["categories"] if category["category_key"] == category_key),
-                        None,
-                    )
+                    item["metrics"] = [
+                        {
+                            key: metric[key]
+                            for key in (
+                                "category_key",
+                                "metric_key",
+                                "level",
+                                "is_zero",
+                                "phrase",
+                            )
+                        }
+                        for metric in sorted(
+                            candidates,
+                            key=self._metric_salience,
+                            reverse=True,
+                        )[:2]
+                    ]
                 category_input.append(item)
 
             prompt = (
-                "업로드된 Noroon 지역 요약 규칙을 반드시 따른다. "
-                "각 category_key마다 1~2문장 한국어 요약을 만들고 다른 카테고리 이야기를 섞지 않는다. "
-                "입력 JSON 외 사실을 만들지 않는다. 소음은 공사 환경 안정성·소음 환경 쾌적성으로 긍정적으로 표현한다. "
-                "교통은 출퇴근 시간대 버스 이용 밀도로만 설명하며 혼잡도·노선 수·지하철 접근성을 추정하지 않는다. "
-                "주거비는 주택 유형별 대표 월세만 설명한다. "
-                "정확한 숫자, 퍼센트, 순위, 단위를 절대 문장에 쓰지 말고 '많은 편', '적은 편', '높은 편'처럼 풀어 쓴다. "
-                "카테고리마다 가장 의미 있는 지표를 최대 2개만 언급하되, 주거비와 인구는 최대 3개까지 언급할 수 있다. "
+                "File Search의 category_summary 규칙을 따른다. "
+                "입력의 정성 상태만 자연스러운 생활 언어로 풀어 쓴다. "
+                "입력에 없는 사실을 만들지 않는다. "
+                "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, 보통, "
+                "혼잡도, 밀집도, CCTV 수, 공사장 수, 설치를 쓰지 않는다. "
+                "average는 '평범한 수준입니다'로 표현한다. "
+                "각 metric의 phrase를 그대로 활용해 자연스럽게 묶는다. "
                 "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
                 f"input={json.dumps(category_input, ensure_ascii=False)}"
             )
-            try:
-                output = self._generate_structured(
-                    prompt,
-                    GeminiCategorySummaryOutput,
+            for attempt in range(self.MAX_RETRY_COUNT):
+                try:
+                    output = self._generate_structured(
+                        prompt,
+                        GeminiCategorySummaryOutput,
+                    )
+                except Exception as exc:
+                    raise GeminiSummaryError(
+                        "Gemini 카테고리 요약 생성에 실패했습니다."
+                    ) from exc
+                violations = [
+                    violation
+                    for item in output.summaries
+                    for violation in self._summary_violations(item.summary)
+                ]
+                if not violations:
+                    break
+                if attempt == self.MAX_RETRY_COUNT - 1:
+                    raise GeminiSummaryError(
+                        "Gemini 카테고리 요약이 문장 규칙을 충족하지 못했습니다."
+                    )
+                prompt += (
+                    "\n이전 응답은 다음 이유로 사용할 수 없다: "
+                    + ", ".join(dict.fromkeys(violations))
+                    + ". 각 metric의 phrase를 사용해 다시 작성한다."
                 )
-            except Exception as exc:
-                raise GeminiSummaryError("Gemini 카테고리 요약 생성에 실패했습니다.") from exc
             for item in output.summaries:
                 item.mentioned_metrics = self._normalize_mentioned_metrics(
                     item.mentioned_metrics
                 )
-            summaries_by_category = {item.category_key: item for item in output.summaries}
+                allowed_metrics = next(
+                    (
+                        [metric["metric_key"] for metric in category["metrics"]]
+                        for category in category_input
+                        if category["category_key"] == item.category_key
+                    ),
+                    [],
+                )
+                item.mentioned_metrics = [
+                    metric_key
+                    for metric_key in item.mentioned_metrics
+                    if metric_key in allowed_metrics
+                ] or allowed_metrics
+            summaries_by_category = {
+                item.category_key: item for item in output.summaries
+            }
 
         summaries = {}
         for category_key in selected_categories:
@@ -194,17 +334,25 @@ class GeminiSummaryService:
         return {
             "region_code": region_payload["region_code"],
             "region_name": region_payload["region_name"],
+            "contract_type": contract_type,
             "data_version": payload["calculation_version"],
             "summaries": summaries,
             "data_warning": any(item["data_warning"] for item in summaries.values()),
         }
 
-    def _build_payload(self, db: Session, region_codes: list[str]) -> dict:
+    def _build_payload(
+        self,
+        db: Session,
+        region_codes: list[str],
+        contract_type: str | None = None,
+    ) -> dict:
         regions = db.query(Region).filter(Region.region_code.in_(region_codes)).all()
         region_by_code = {region.region_code: region for region in regions}
         missing_codes = [code for code in region_codes if code not in region_by_code]
         if missing_codes:
-            raise ValueError(f"존재하지 않는 지역 코드입니다: {', '.join(missing_codes)}")
+            raise ValueError(
+                f"존재하지 않는 지역 코드입니다: {', '.join(missing_codes)}"
+            )
 
         calculation_version = (
             db.query(func.max(RegionMetricPercentileSnapshot.calculation_version))
@@ -215,7 +363,8 @@ class GeminiSummaryService:
             db.query(RegionMetricPercentileSnapshot)
             .filter(
                 RegionMetricPercentileSnapshot.region_code.in_(region_codes),
-                RegionMetricPercentileSnapshot.calculation_version == calculation_version,
+                RegionMetricPercentileSnapshot.calculation_version
+                == calculation_version,
             )
             .all()
         )
@@ -223,39 +372,68 @@ class GeminiSummaryService:
             db.query(RegionCategoryPercentileSnapshot)
             .filter(
                 RegionCategoryPercentileSnapshot.region_code.in_(region_codes),
-                RegionCategoryPercentileSnapshot.calculation_version == calculation_version,
+                RegionCategoryPercentileSnapshot.calculation_version
+                == calculation_version,
             )
             .all()
         )
         definitions = {item.metric_key: item for item in METRIC_DEFINITIONS}
         metrics_by_region: dict[str, list[dict]] = {code: [] for code in region_codes}
-        categories_by_region: dict[str, list[dict]] = {code: [] for code in region_codes}
-        population_candidates: dict[str, list[dict]] = {code: [] for code in region_codes}
+        categories_by_region: dict[str, list[dict]] = {
+            code: [] for code in region_codes
+        }
+        population_candidates: dict[str, list[tuple[Decimal, dict]]] = {
+            code: [] for code in region_codes
+        }
 
         for row in metric_rows:
             definition = definitions.get(row.metric_key)
             if definition is None:
                 continue
+            if definition.category_key == "housing":
+                housing_metric_key = (
+                    "housing_jeonse_deposit"
+                    if contract_type == "jeonse"
+                    else "housing_monthly_rent"
+                    if contract_type == "monthly"
+                    else None
+                )
+                if row.metric_key != housing_metric_key:
+                    continue
             metric = {
                 "category_key": definition.category_key,
                 "metric_key": row.metric_key,
-                "label": definition.display_name,
-                "value": self._number(row.display_value),
-                "unit": definition.unit,
-                "top_percent": self._number(row.top_percent),
-                "direction": row.direction,
-                "is_zero_value": row.display_value == 0,
+                "level": self._relative_level(
+                    top_percent=row.top_percent,
+                    direction=row.direction,
+                ),
+                "is_zero": row.display_value == 0,
+                "comparison_percentile": float(
+                    row.top_percent
+                    if row.direction == "higher_is_better"
+                    else Decimal("100") - Decimal(row.top_percent)
+                ),
             }
+            metric["phrase"] = self._metric_phrase(
+                metric_key=row.metric_key,
+                level=metric["level"],
+                is_zero=metric["is_zero"],
+            )
             if definition.category_key == "population":
-                population_candidates[row.region_code].append(metric)
+                population_candidates[row.region_code].append(
+                    (Decimal(row.top_percent), metric)
+                )
             else:
                 metrics_by_region[row.region_code].append(metric)
         for row in category_rows:
             categories_by_region[row.region_code].append(
                 {
                     "category_key": row.category_key,
-                    "score": self._number(row.category_score),
-                    "top_percent": self._number(row.top_percent),
+                    "level": self._relative_level(
+                        top_percent=row.top_percent,
+                        direction="higher_is_better",
+                    ),
+                    "comparison_percentile": float(row.top_percent),
                 }
             )
 
@@ -269,16 +447,22 @@ class GeminiSummaryService:
                     "metrics": metrics_by_region[code],
                     "population_highlight": min(
                         population_candidates[code],
-                        key=lambda item: item["top_percent"],
-                        default=None,
-                    ),
-                    "demographics_metrics": sorted(
-                        population_candidates[code],
-                        key=lambda item: item["top_percent"],
-                    )[:3],
+                        key=lambda item: item[0],
+                        default=(Decimal("0"), None),
+                    )[1],
+                    "demographics_metrics": [
+                        item[1]
+                        for item in sorted(
+                            population_candidates[code],
+                            key=lambda item: item[0],
+                        )[:3]
+                    ],
                     "traffic": {
                         "available": True,
-                        "basis": "commute_bus_passenger_density",
+                        "basis": [
+                            "commute_bus_passenger_density",
+                            "subway_accessibility_score",
+                        ],
                     },
                 }
                 for code in region_codes
@@ -286,8 +470,528 @@ class GeminiSummaryService:
         }
 
     @staticmethod
-    def _number(value: Decimal | int | float) -> float:
-        return float(value)
+    def _relative_level(
+        top_percent: Decimal | int | float,
+        direction: str,
+    ) -> str:
+        percentile = Decimal(top_percent)
+        if percentile <= Decimal("10"):
+            level_index = 4
+        elif percentile <= Decimal("30"):
+            level_index = 3
+        elif percentile <= Decimal("70"):
+            level_index = 2
+        elif percentile <= Decimal("90"):
+            level_index = 1
+        else:
+            level_index = 0
+
+        levels = ("very_low", "low", "average", "high", "very_high")
+        if direction == "lower_is_better":
+            level_index = 4 - level_index
+        return levels[level_index]
+
+    @staticmethod
+    def _metric_salience(metric: dict) -> int:
+        return {
+            "very_high": 2,
+            "very_low": 2,
+            "high": 1,
+            "low": 1,
+            "average": 0,
+        }[metric["level"]]
+
+    @staticmethod
+    def _metric_phrase(metric_key: str, level: str, is_zero: bool) -> str:
+        high = level in {"very_high", "high"}
+        low = level in {"very_low", "low"}
+
+        if metric_key == "cctv_count":
+            if high:
+                return "CCTV가 잘 갖춰진 편입니다."
+            if low:
+                return "CCTV가 다소 부족한 편입니다."
+            return "CCTV는 평범한 수준입니다."
+
+        if metric_key == "flood_event_count":
+            if is_zero or low:
+                return "침수 피해가 드문 편입니다."
+            if high:
+                return "침수 피해에 주의가 필요합니다."
+            return "침수 피해는 다른 지역과 비슷한 편입니다."
+
+        if metric_key == "noise_construction_site_count":
+            if is_zero or low:
+                return "대규모 공사의 영향을 덜 받는 지역입니다."
+            if high:
+                return "대규모 공사의 영향을 받기 쉬운 지역입니다."
+            return "대규모 공사의 영향은 평범한 수준입니다."
+
+        if metric_key == "noise_complaint_count":
+            if high:
+                return "소음과 관련된 불편이 자주 나타나는 편입니다."
+            if low:
+                return "소음과 관련된 불편이 적은 편입니다."
+            return "소음과 관련된 불편은 평범한 수준입니다."
+
+        facility_phrases = {
+            "restaurant_count": "식당",
+            "convenience_facility_count": "생활 편의시설",
+            "medical_facility_count": "의료시설",
+            "education_leisure_facility_count": "여가·교육시설",
+        }
+        facility = facility_phrases.get(metric_key)
+        if facility is not None:
+            if high:
+                return f"{facility}이 잘 갖춰진 편입니다."
+            if low:
+                return f"{facility}이 다소 부족한 편입니다."
+            return f"{facility}은 평범한 수준입니다."
+
+        if metric_key == "commute_bus_passenger_density":
+            if high:
+                return "출퇴근 시간대 버스 이용이 활발한 편입니다."
+            if low:
+                return "출퇴근 시간대 버스 이용이 비교적 적은 편입니다."
+            return "출퇴근 시간대 버스 이용은 평범한 수준입니다."
+
+        if metric_key == "subway_accessibility_score":
+            if high:
+                return "지하철 접근성이 좋은 편입니다."
+            if low:
+                return "지하철 이용이 다소 제한적인 지역입니다."
+            return "지하철 접근성은 평범한 수준입니다."
+
+        if metric_key == "housing_jeonse_deposit":
+            if high:
+                return "전세금 부담이 큰 편입니다."
+            if low:
+                return "전세금 부담이 적은 편입니다."
+            return "전세금 부담은 평범한 수준입니다."
+
+        if metric_key == "housing_monthly_rent":
+            if high:
+                return "월세 부담이 큰 편입니다."
+            if low:
+                return "월세 부담이 적은 편입니다."
+            return "월세 부담은 평범한 수준입니다."
+
+        population_phrases = {
+            "population_age_under_20_ratio": ("20세 미만이", "20세 미만"),
+            "population_age_20_39_ratio": ("20·30대가", "20·30대"),
+            "population_age_40_59_ratio": ("40·50대가", "40·50대"),
+            "population_age_60_79_ratio": ("60·70대가", "60·70대"),
+            "population_age_80_plus_ratio": ("80대 이상이", "80대 이상"),
+            "population_domestic_ratio": ("내국인이", "내국인"),
+            "population_foreign_ratio": ("외국인이", "외국인"),
+        }
+        population = population_phrases.get(metric_key)
+        if population is not None:
+            subject, label = population
+            if high:
+                return f"{subject} 많이 거주하는 편입니다."
+            if low:
+                return f"{subject} 적게 거주하는 편입니다."
+            return f"{label} 거주자는 다른 지역과 비슷한 편입니다."
+
+        raise ValueError(f"지원하지 않는 요약 metric입니다: {metric_key}")
+
+    @classmethod
+    def _build_comparison_payload(cls, payload: dict) -> dict:
+        required_difference = cls._required_difference(payload["regions"])
+        comparison_regions = []
+        for region in payload["regions"]:
+            categories = [
+                {
+                    "category_key": category["category_key"],
+                    "level": category["level"],
+                    "phrase": cls._category_phrase(
+                        category["category_key"],
+                        category["level"],
+                    ),
+                    "evidence_metric_keys": [
+                        definition.metric_key
+                        for definition in METRIC_DEFINITIONS
+                        if definition.category_key == category["category_key"]
+                    ],
+                }
+                for category in region["categories"]
+            ]
+            comparison_regions.append(
+                {
+                    "region_code": region["region_code"],
+                    "region_name": region["region_name"],
+                    "categories": categories,
+                }
+            )
+        return {
+            "regions": comparison_regions,
+            "required_difference": required_difference,
+        }
+
+    @classmethod
+    def _required_difference(cls, regions: list[dict]) -> dict:
+        category_candidates: list[tuple[float, str, list[tuple[str, float]]]] = []
+        for category_key in ("safety", "convenience", "noise", "traffic"):
+            positions = []
+            for region in regions:
+                category = next(
+                    (
+                        item
+                        for item in region["categories"]
+                        if item["category_key"] == category_key
+                    ),
+                    None,
+                )
+                if category is not None:
+                    positions.append(
+                        (
+                            region["region_name"],
+                            category["comparison_percentile"],
+                        )
+                    )
+            if len(positions) == len(regions):
+                spread = max(value for _, value in positions) - min(
+                    value for _, value in positions
+                )
+                category_candidates.append((spread, category_key, positions))
+
+        if not category_candidates:
+            raise ValueError("비교할 수 있는 지역 카테고리 정보가 없습니다.")
+
+        _, category_key, positions = max(category_candidates, key=lambda item: item[0])
+        best_value = min(value for _, value in positions)
+        worst_value = max(value for _, value in positions)
+        best_regions = [name for name, value in positions if value == best_value]
+        worst_regions = [name for name, value in positions if value == worst_value]
+
+        if best_value == worst_value:
+            raise ValueError("선택한 지역 사이에서 비교할 차이를 찾을 수 없습니다.")
+
+        if len(regions) == 3 and len(best_regions) == len(worst_regions) == 1:
+            sorted_positions = sorted(positions, key=lambda item: item[1])
+            best_gap = sorted_positions[1][1] - sorted_positions[0][1]
+            worst_gap = sorted_positions[2][1] - sorted_positions[1][1]
+        else:
+            best_gap = worst_gap = 0
+
+        if len(regions) == 3 and best_gap > worst_gap:
+            focus_region = best_regions[0]
+            sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                "다른 두 동에 비해",
+                weaker=False,
+            )
+            comparison_group = [name for name, _ in positions if name != focus_region]
+        elif (
+            len(worst_regions) == 1
+            and len(regions) == 3
+            and category_key == "convenience"
+        ):
+            focus_region = worst_regions[0]
+            comparison_group = [name for name, _ in positions if name != focus_region]
+            sentence = cls._stronger_group_sentence(
+                category_key,
+                focus_region,
+                comparison_group,
+            )
+        elif len(worst_regions) == 1 and len(regions) == 3:
+            focus_region = worst_regions[0]
+            comparison_group = [name for name, _ in positions if name != focus_region]
+            sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                "나머지 동에 비해",
+                weaker=True,
+            )
+        elif len(worst_regions) == 1:
+            focus_region = best_regions[0]
+            comparison_group = worst_regions
+            sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                f"{worst_regions[0]}에 비해",
+                weaker=False,
+            )
+        else:
+            focus_region = best_regions[0]
+            comparison_group = worst_regions
+            relation = (
+                f"{worst_regions[0]}에 비해"
+                if len(regions) == 2
+                else "나머지 동에 비해"
+            )
+            sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                relation,
+                weaker=False,
+            )
+
+        context_sentence = None
+        if len(comparison_group) == 2 and category_key != "convenience":
+            region_group = f"{comparison_group[0]}과 {comparison_group[1]}은"
+            category_label = {
+                "safety": "안전 측면",
+                "noise": "소음 부담 측면",
+                "traffic": "출퇴근 시간대 버스 이용 측면",
+            }[category_key]
+            context_sentence = (
+                f"{region_group} {category_label}에서 비슷한 편입니다."
+            )
+
+        return {
+            "category_key": category_key,
+            "context_sentence": context_sentence,
+            "sentence": sentence,
+            "common_sentences": cls._common_category_sentences(regions),
+        }
+
+    @classmethod
+    def _stronger_group_sentence(
+        cls,
+        category_key: str,
+        weaker_region: str,
+        stronger_regions: list[str],
+    ) -> str:
+        phrases = {
+            "safety": "안전 측면에서 양호합니다.",
+            "convenience": "생활 편의시설 접근성이 좋습니다.",
+            "noise": "소음 부담이 적은 편입니다.",
+            "traffic": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+        }
+        return (
+            f"{weaker_region}에 비해 {stronger_regions[0]}과 "
+            f"{stronger_regions[1]}은 {phrases[category_key]}"
+        )
+
+    @classmethod
+    def _common_category_sentences(cls, regions: list[dict]) -> list[str]:
+        clauses = []
+        for category_key in ("noise", "safety", "traffic", "convenience"):
+            categories = []
+            for region in regions:
+                category = next(
+                    (
+                        item
+                        for item in region["categories"]
+                        if item["category_key"] == category_key
+                    ),
+                    None,
+                )
+                if category is not None:
+                    categories.append(category)
+            if len(categories) != len(regions):
+                continue
+            percentiles = {
+                category["comparison_percentile"] for category in categories
+            }
+            if len(percentiles) != 1:
+                continue
+            clauses.append(
+                cls._common_category_clause(
+                    category_key,
+                    categories[0]["level"],
+                )
+            )
+        if not clauses:
+            return []
+        continuing = [clause[0] for clause in clauses[:-1]]
+        ending = clauses[-1][1]
+        return ["세 동 모두 " + ", ".join([*continuing, ending])]
+
+    @staticmethod
+    def _common_category_clause(category_key: str, level: str) -> tuple[str, str]:
+        high = level in {"very_high", "high"}
+        low = level in {"very_low", "low"}
+        phrases = {
+            "convenience": (
+                ("생활 편의시설 접근성이 좋고", "생활 편의시설 접근성이 좋습니다."),
+                (
+                    "생활 편의시설 접근성은 평범한 수준이며",
+                    "생활 편의시설 접근성은 평범한 수준입니다.",
+                ),
+                (
+                    "생활 편의시설이 다소 부족하고",
+                    "생활 편의시설이 다소 부족합니다.",
+                ),
+            ),
+            "safety": (
+                ("안전 측면에서 양호하고", "안전 측면에서 양호한 편입니다."),
+                ("안전은 평범한 수준이며", "안전은 평범한 수준입니다."),
+                ("안전에 주의가 필요하고", "안전에 주의가 필요합니다."),
+            ),
+            "noise": (
+                ("소음 부담이 적고", "소음 부담이 적은 편입니다."),
+                (
+                    "소음 부담은 평범한 수준이며",
+                    "소음 부담은 평범한 수준입니다.",
+                ),
+                ("소음에 주의가 필요하고", "소음에 주의가 필요합니다."),
+            ),
+            "traffic": (
+                (
+                    "출퇴근 시간대 버스 이용이 활발하고",
+                    "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+                ),
+                (
+                    "출퇴근 시간대 버스 이용도 평범한 수준이며",
+                    "출퇴근 시간대 버스 이용도 평범한 수준입니다.",
+                ),
+                (
+                    "출퇴근 시간대 버스 이용이 비교적 적고",
+                    "출퇴근 시간대 버스 이용이 비교적 적은 편입니다.",
+                ),
+            ),
+        }
+        positive, average, caution = phrases[category_key]
+        if high:
+            return positive
+        if low:
+            return caution
+        return average
+
+    @staticmethod
+    def _difference_sentence(
+        category_key: str,
+        region_name: str,
+        relation: str,
+        weaker: bool,
+    ) -> str:
+        phrases = {
+            "safety": (
+                "안전에 조금 더 주의가 필요합니다.",
+                "안전 측면에서 상대적으로 양호한 편입니다.",
+            ),
+            "convenience": (
+                "생활 편의시설이 상대적으로 부족합니다.",
+                "생활 편의시설 접근성이 좋습니다.",
+            ),
+            "noise": (
+                "소음에 조금 더 주의가 필요합니다.",
+                "소음 부담이 상대적으로 적은 편입니다.",
+            ),
+            "traffic": (
+                "출퇴근 시간대 버스 이용이 상대적으로 적은 편입니다.",
+                "출퇴근 시간대 버스 이용이 상대적으로 활발한 편입니다.",
+            ),
+        }
+        phrase = phrases[category_key][0 if weaker else 1]
+        return f"{region_name}은 {relation} {phrase}"
+
+    @staticmethod
+    def _required_comparison_summary(required_difference: dict) -> str:
+        return " ".join(
+            sentence
+            for sentence in [
+                required_difference.get("context_sentence"),
+                required_difference["sentence"],
+                *required_difference.get("common_sentences", []),
+            ]
+            if sentence
+        )
+
+    @staticmethod
+    def _category_phrase(category_key: str, level: str) -> str:
+        high = level in {"very_high", "high"}
+        low = level in {"very_low", "low"}
+
+        phrases = {
+            "convenience": (
+                "생활 편의시설 접근성이 좋습니다.",
+                "생활 편의시설 접근성은 평범한 수준입니다.",
+                "생활 편의시설이 다소 부족합니다.",
+            ),
+            "safety": (
+                "안전 측면에서 양호한 편입니다.",
+                "안전 측면은 평범한 수준입니다.",
+                "안전에 주의가 필요합니다.",
+            ),
+            "noise": (
+                "소음 부담이 적은 편입니다.",
+                "소음 부담은 평범한 수준입니다.",
+                "소음에 주의가 필요합니다.",
+            ),
+            "traffic": (
+                "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+                "출퇴근 시간대 버스 이용은 평범한 수준입니다.",
+                "출퇴근 시간대 버스 이용이 비교적 적은 편입니다.",
+            ),
+        }
+        positive, average, caution = phrases[category_key]
+        if high:
+            return positive
+        if low:
+            return caution
+        return average
+
+    @classmethod
+    def _summary_violations(
+        cls,
+        summary: str,
+        required_region_names: list[str] | None = None,
+        required_difference_sentence: str | None = None,
+        required_context_sentence: str | None = None,
+        required_summary: str | None = None,
+    ) -> list[str]:
+        violations = [
+            f"금지어 '{term}' 사용"
+            for term in cls.FORBIDDEN_SUMMARY_TERMS
+            if term in summary
+        ]
+        for region_name in required_region_names or []:
+            if region_name not in summary:
+                violations.append(f"지역 이름 '{region_name}' 누락")
+        if (
+            required_difference_sentence is not None
+            and required_difference_sentence not in summary
+        ):
+            violations.append("지역 간 차이 문장 누락")
+        if (
+            required_context_sentence is not None
+            and required_context_sentence not in summary
+        ):
+            violations.append("비교 대상 지역의 공통 문장 누락")
+        if required_summary is not None and summary.strip() != required_summary:
+            violations.append("지정되지 않은 비교 문장 추가 또는 문장 순서 변경")
+        return violations
+
+    @staticmethod
+    def _comparison_mentioned_metrics(
+        summary: str,
+        mentioned_metrics: list[str],
+    ) -> list[str]:
+        markers = {
+            "생활 편의": "convenience",
+            "안전": "safety",
+            "소음": "noise",
+            "버스 이용": "traffic",
+            "지하철": "traffic",
+            "전세금": "housing",
+            "월세": "housing",
+            "거주": "population",
+        }
+        categories = {
+            category_key
+            for marker, category_key in markers.items()
+            if marker in summary
+        }
+        allowed = {
+            definition.metric_key
+            for definition in METRIC_DEFINITIONS
+            if definition.category_key in categories
+        }
+        normalized = [
+            metric_key for metric_key in mentioned_metrics if metric_key in allowed
+        ]
+        if normalized:
+            return normalized
+        return [
+            definition.metric_key
+            for definition in METRIC_DEFINITIONS
+            if definition.metric_key in allowed
+        ]
 
     @staticmethod
     def _normalize_mentioned_metrics(mentioned_metrics: list[str]) -> list[str]:

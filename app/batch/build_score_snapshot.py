@@ -4,8 +4,8 @@ from app.services.score_snapshot_service import (
 )
 
 
-FEATURE_VERSION = "2026.08"
-MODEL_VERSION = "basic-v1"
+FEATURE_VERSION = "2026.10"
+MODEL_VERSION = "basic-v2"
 
 
 def main():

@@ -60,6 +60,7 @@ class MetricKey:
     COMMUTE_BUS_PASSENGER_DENSITY = (
         "commute_bus_passenger_density"
     )
+    SUBWAY_ACCESSIBILITY_SCORE = "subway_accessibility_score"
 
     # Population
     POPULATION_TOTAL = "population_total"

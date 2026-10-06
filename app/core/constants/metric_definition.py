@@ -125,7 +125,17 @@ METRIC_DEFINITIONS = (
         "출퇴근 시간대 버스 이용 밀도",
         "passengers_per_km2",
         "higher_is_better",
-        Decimal("1.00"),
+        Decimal("0.50"),
+    ),
+    MetricDefinition(
+        "traffic",
+        MetricKey.SUBWAY_ACCESSIBILITY_SCORE,
+        MetricKey.SUBWAY_ACCESSIBILITY_SCORE,
+        MetricKey.SUBWAY_ACCESSIBILITY_SCORE,
+        "지하철 접근성",
+        "score",
+        "higher_is_better",
+        Decimal("0.50"),
     ),
     MetricDefinition(
         "population",
