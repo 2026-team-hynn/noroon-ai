@@ -13,4 +13,6 @@ class DatasetCode:
 
     TRAFFIC = "traffic"
 
+    SUBWAY = "subway"
+
     AREA = "area"

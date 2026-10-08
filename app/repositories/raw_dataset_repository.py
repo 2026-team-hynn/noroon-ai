@@ -1,7 +1,6 @@
 from datetime import datetime
 from datetime import timedelta
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.raw_dataset_value import (
@@ -232,31 +231,16 @@ class RawDatasetRepository:
         deal_ymd: str,
     ) -> list[RawDatasetValue]:
 
-        rows = (
+        return (
             db.query(RawDatasetValue)
             .filter(
                 RawDatasetValue.dataset_code
                 == "housing",
+                RawDatasetValue.extra_payload["deal_ymd"].as_string()
+                == deal_ymd,
             )
             .all()
         )
-
-        result = []
-
-        for row in rows:
-
-            payload = (
-                row.extra_payload
-                or {}
-            )
-
-            if payload.get(
-                "deal_ymd"
-            ) == deal_ymd:
-
-                result.append(row)
-
-        return result
 
     @staticmethod
     def find_housing_by_deal_ymds(
@@ -297,156 +281,21 @@ class RawDatasetRepository:
         return result
 
     @staticmethod
+    def find_housing_deal_ymds(db: Session) -> set[str]:
+        rows = (
+            db.query(
+                RawDatasetValue.extra_payload["deal_ymd"].as_string()
+            )
+            .filter(RawDatasetValue.dataset_code == "housing")
+            .distinct()
+            .all()
+        )
+        return {row[0] for row in rows if row[0]}
+
+    @staticmethod
     def delete(
         db: Session,
         entity: RawDatasetValue,
     ) -> None:
 
         db.delete(entity)
-
-    @staticmethod
-    def find_housing_values_by_region(
-        db: Session,
-        region_code: str,
-        housing_type: str,
-        data_version: str,
-    ) -> list[float]:
-
-        rows = (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == "housing",
-                RawDatasetValue.region_code
-                == region_code,
-                RawDatasetValue.metric_key
-                == "housing_monthly_cost",
-                RawDatasetValue.data_version
-                == data_version,
-            )
-            .all()
-        )
-
-        values = []
-
-        for row in rows:
-
-            payload = (
-                row.extra_payload
-                or {}
-            )
-
-            if (
-                payload.get("housing_type")
-                == housing_type
-            ):
-
-                if row.metric_value is not None:
-
-                    values.append(
-                        float(
-                            row.metric_value
-                        )
-                    )
-
-        return values
-
-    @staticmethod
-    def find_housing_values_seoul(
-        db: Session,
-        housing_type: str,
-        data_version: str,
-    ) -> list[float]:
-
-        rows = (
-            db.query(RawDatasetValue)
-            .filter(
-                RawDatasetValue.dataset_code
-                == "housing",
-                RawDatasetValue.metric_key
-                == "housing_monthly_cost",
-                RawDatasetValue.data_version
-                == data_version,
-            )
-            .all()
-        )
-
-        values = []
-
-        for row in rows:
-
-            payload = (
-                row.extra_payload
-                or {}
-            )
-
-            if (
-                payload.get("housing_type")
-                == housing_type
-            ):
-
-                if row.metric_value is not None:
-
-                    values.append(
-                        float(
-                            row.metric_value
-                        )
-                    )
-
-        return values
-
-    @staticmethod
-    def find_housing_values_by_region_deal_ymds(
-        db: Session,
-        region_code: str,
-        housing_type: str,
-        deal_ymds: tuple[str, ...],
-    ) -> list[float]:
-
-        rows = (
-            db.query(RawDatasetValue.metric_value)
-            .filter(
-                RawDatasetValue.dataset_code
-                == "housing",
-                RawDatasetValue.region_code
-                == region_code,
-                RawDatasetValue.metric_key
-                == "housing_monthly_cost",
-                RawDatasetValue.extra_payload["housing_type"].as_string()
-                == housing_type,
-                RawDatasetValue.extra_payload["deal_ymd"].as_string()
-                .in_(deal_ymds),
-                RawDatasetValue.metric_value.is_not(None),
-            )
-            .all()
-        )
-
-        return [float(row[0]) for row in rows]
-
-    @staticmethod
-    def find_housing_stats_seoul_deal_ymds(
-        db: Session,
-        housing_type: str,
-        deal_ymds: tuple[str, ...],
-    ) -> tuple[int, float | None]:
-
-        count, average = (
-            db.query(
-                func.count(RawDatasetValue.id),
-                func.avg(RawDatasetValue.metric_value),
-            )
-            .filter(
-                RawDatasetValue.dataset_code
-                == "housing",
-                RawDatasetValue.metric_key
-                == "housing_monthly_cost",
-                RawDatasetValue.extra_payload["housing_type"].as_string()
-                == housing_type,
-                RawDatasetValue.extra_payload["deal_ymd"].as_string()
-                .in_(deal_ymds),
-                RawDatasetValue.metric_value.is_not(None),
-            )
-            .one()
-        )
-
-        return int(count or 0), float(average) if average is not None else None

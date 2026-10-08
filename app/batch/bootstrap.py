@@ -8,6 +8,7 @@ Examples:
 
 import argparse
 from collections.abc import Callable
+from pathlib import Path
 
 from app.batch.build_percentile_snapshots import (
     run as build_percentile_snapshots,
@@ -23,6 +24,7 @@ from app.batch.ingest.load_noise_data import main as load_noise_data
 from app.batch.ingest.load_population_data import main as load_population_data
 from app.batch.ingest.load_safety_data import main as load_safety_data
 from app.batch.ingest.load_traffic_data import main as load_traffic_data
+from app.batch.ingest.load_subway_data import run as load_subway_data
 from app.batch.init import main as initialize_database
 from app.core.config import settings
 
@@ -42,6 +44,10 @@ FULL_STEPS: list[Step] = [
     ("load population data", load_population_data),
     ("load living data", load_living_data),
     ("load traffic data", load_traffic_data),
+    (
+        "load subway accessibility data",
+        lambda: load_subway_data(Path(settings.SUBWAY_SNAPSHOT_PATH)),
+    ),
     ("load housing data", load_housing_data),
     ("build region features", build_region_feature),
     ("build score snapshots", build_score_snapshot),
@@ -63,6 +69,7 @@ FULL_REQUIRED_SETTINGS = (
     "MOIS_HIGH_SCHOOL_API_KEY",
     "SEOUL_BUS_API_KEY",
     "SEOUL_DISTRICT_API_KEY",
+    "SUBWAY_SNAPSHOT_PATH",
     "MOLIT_OFFICETEL_API_KEY",
     "MOLIT_ROWHOUSE_API_KEY",
     "MOLIT_APARTMENT_API_KEY",

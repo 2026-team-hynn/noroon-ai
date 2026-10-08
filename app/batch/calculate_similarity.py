@@ -11,17 +11,21 @@ def main() -> None:
     try:
         service = SimilarityService()
 
-        saved_count = service.build(
-            db=db,
-            feature_version=settings.FEATURE_VERSION,
-            housing_data_version=settings.DATA_VERSION,
-            population_data_version=(settings.POPULATION_DATA_VERSION),
-            model_version=settings.MODEL_VERSION,
-            top_n=settings.SIMILARITY_TOP_N,
-        )
-
         print("===== region similarity =====")
-        print(f"saved_similarity_count={saved_count}")
+        for contract_type in ("jeonse", "monthly"):
+            saved_count = service.build(
+                db=db,
+                feature_version=settings.FEATURE_VERSION,
+                housing_data_version=settings.DATA_VERSION,
+                population_data_version=(settings.POPULATION_DATA_VERSION),
+                model_version=settings.SIMILARITY_MODEL_VERSION,
+                contract_type=contract_type,
+                top_n=settings.SIMILARITY_TOP_N,
+            )
+            print(
+                f"contract_type={contract_type} "
+                f"saved_similarity_count={saved_count}"
+            )
         print("=============================")
 
     finally:

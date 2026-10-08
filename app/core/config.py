@@ -28,9 +28,10 @@ class Settings(BaseSettings):
         # Batch
 
     DATA_VERSION: str = "2025"
-    FEATURE_VERSION: str = "2026.08"
+    FEATURE_VERSION: str = "2026.10"
     POPULATION_DATA_VERSION: str = "202607"
-    MODEL_VERSION: str = "basic-v1"
+    MODEL_VERSION: str = "basic-v2"
+    SIMILARITY_MODEL_VERSION: str = "similarity-v2"
     SIMILARITY_TOP_N: int = 10
     HOUSING_DEAL_YMD: str = "202507"
     COMMERCIAL_STANDARD_YM: str = "202503"
@@ -42,11 +43,12 @@ class Settings(BaseSettings):
 
     SEOUL_BUS_API_KEY: str = ""
     SEOUL_DISTRICT_API_KEY: str = ""
+    SUBWAY_SNAPSHOT_PATH: str = ""
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-flash-lite-latest"
     GEMINI_FILE_SEARCH_STORE_NAME: str = ""
-    GEMINI_TIMEOUT_SECONDS: int = 25
+    GEMINI_TIMEOUT_SECONDS: int = 90
 
     model_config = SettingsConfigDict(
         env_file=".env",

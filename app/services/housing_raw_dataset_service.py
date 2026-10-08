@@ -7,6 +7,7 @@ from app.core.constants.metric import MetricKey
 from app.repositories.raw_dataset_repository import (
     RawDatasetRepository,
 )
+from app.models.raw_dataset_value import RawDatasetValue
 
 
 class HousingRawDatasetService:
@@ -27,24 +28,29 @@ class HousingRawDatasetService:
             deal_ymd=deal_ymd,
         )
 
-        saved_count = 0
         collected_at = datetime.now()
+        entities = []
 
         for row in rows:
-
-            monthly_cost = row.get(
-                "monthly_cost",
-                0,
-            )
-
-            if monthly_cost is None:
-                continue
 
             region_code = row.get(
                 "region_code"
             )
 
             if not region_code:
+                continue
+
+            monthly_rent = row.get("monthly_rent", 0) or 0
+            deposit = row.get("deposit", 0) or 0
+            is_jeonse = monthly_rent == 0
+            metric_key = (
+                MetricKey.HOUSING_JEONSE_DEPOSIT
+                if is_jeonse
+                else MetricKey.HOUSING_MONTHLY_RENT
+            )
+            metric_value = deposit if is_jeonse else monthly_rent
+
+            if metric_value <= 0:
                 continue
 
             extra_payload = {
@@ -58,6 +64,9 @@ class HousingRawDatasetService:
                 "monthly_rent": row.get(
                     "monthly_rent",
                     0,
+                ),
+                "contract_type": (
+                    "jeonse" if is_jeonse else "monthly"
                 ),
                 "contract_term": row.get(
                     "contract_term",
@@ -74,26 +83,24 @@ class HousingRawDatasetService:
                 "deal_ymd": deal_ymd,
             }
 
-            RawDatasetRepository.create(
-                db=db,
-                dataset_code=cls.DATASET_CODE,
-                source_region_code=row.get(
-                    "sgg_cd"
-                ),
-                source_region_name=row.get(
-                    "umd_nm"
-                ),
-                region_code=region_code,
-                metric_key=MetricKey.HOUSING_MONTHLY_COST,
-                metric_value=monthly_cost,
-                data_version=data_version,
-                extra_payload=extra_payload,
-                collected_at=collected_at,
+            entities.append(
+                {
+                    "dataset_code": cls.DATASET_CODE,
+                    "source_region_code": row.get("sgg_cd"),
+                    "source_region_name": row.get("umd_nm"),
+                    "region_code": region_code,
+                    "metric_key": metric_key,
+                    "metric_value": metric_value,
+                    "data_version": data_version,
+                    "extra_payload": extra_payload,
+                    "collected_at": collected_at,
+                }
             )
 
-            saved_count += 1
+        if entities:
+            db.bulk_insert_mappings(RawDatasetValue, entities)
 
-        return saved_count
+        return len(entities)
 
     @classmethod
     def _delete_existing(

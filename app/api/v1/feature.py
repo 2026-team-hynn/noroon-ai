@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
+from fastapi import Query
+from typing import Literal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.repositories.similarity_repository import (
@@ -11,6 +13,9 @@ from app.models.region_score_snapshot import (
 )
 
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.constants.metric import MetricKey
+from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
 from app.models.region_feature import RegionFeature
 from app.models.region_category_percentile_snapshot import (
@@ -73,9 +78,20 @@ from app.schemas.feature import (
     RegionPercentileResponse,
     TrafficAvailability,
 )
-from app.schemas.feature import RegionSummaryRequest, RegionSummaryResponse
-from app.schemas.feature import RegionCategorySummaryRequest, RegionCategorySummaryResponse
+from app.schemas.feature import (
+    RegionComparisonSummaryRequest,
+    RegionComparisonSummaryResponse,
+    RegionSummaryRequest,
+    RegionSummaryResponse,
+)
+from app.schemas.feature import (
+    LegacyRegionCategorySummaryRequest,
+    LegacyRegionCategorySummaryResponse,
+    RegionCategorySummaryRequest,
+    RegionCategorySummaryResponse,
+)
 from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
+from app.services.percentile_service import PercentileService
 
 router = APIRouter(
     prefix="/regions",
@@ -86,6 +102,7 @@ router = APIRouter(
 @router.post(
     "/ai-summary",
     response_model=RegionSummaryResponse,
+    deprecated=True,
 )
 def create_region_ai_summary(
     request: RegionSummaryRequest,
@@ -95,6 +112,7 @@ def create_region_ai_summary(
         result = GeminiSummaryService().build(
             db=db,
             region_codes=request.region_codes,
+            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -111,17 +129,80 @@ def create_region_ai_summary(
 
 @router.post(
     "/ai-summary/categories",
-    response_model=RegionCategorySummaryResponse,
+    response_model=LegacyRegionCategorySummaryResponse,
+    deprecated=True,
 )
 def create_region_category_ai_summary(
+    request: LegacyRegionCategorySummaryRequest,
+    db: Session = Depends(get_db),
+):
+    requested_categories = request.categories or [
+        "convenience",
+        "safety",
+        "noise",
+        "population",
+        "traffic",
+    ]
+    normalized_categories = [
+        "demographics" if category == "population" else category
+        for category in requested_categories
+    ]
+    try:
+        result = GeminiSummaryService().build_category_summaries(
+            db=db,
+            region_code=request.region_code,
+            categories=normalized_categories,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    titles = {
+        "convenience": "생활편의",
+        "safety": "안전",
+        "noise": "소음",
+        "population": "인구",
+        "traffic": "교통",
+    }
+    summaries = []
+    for category_key in requested_categories:
+        normalized_key = (
+            "demographics" if category_key == "population" else category_key
+        )
+        summary = result["summaries"][normalized_key]
+        summaries.append(
+            {
+                "category_key": category_key,
+                "title": titles[category_key],
+                "available": True,
+                **summary,
+            }
+        )
+
+    return LegacyRegionCategorySummaryResponse(
+        region_code=result["region_code"],
+        region_name=result["region_name"],
+        data_version=result["data_version"],
+        summaries=summaries,
+    )
+
+
+@router.post(
+    "/{region_code}/analysis-summaries",
+    response_model=RegionCategorySummaryResponse,
+)
+def create_region_analysis_summaries(
+    region_code: str,
     request: RegionCategorySummaryRequest,
     db: Session = Depends(get_db),
 ):
     try:
         result = GeminiSummaryService().build_category_summaries(
             db=db,
-            region_code=request.region_code,
+            region_code=region_code,
             categories=request.categories,
+            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -129,6 +210,34 @@ def create_region_category_ai_summary(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return RegionCategorySummaryResponse(**result)
+
+
+@router.post(
+    "/comparison-summary",
+    response_model=RegionComparisonSummaryResponse,
+)
+def create_region_comparison_summary(
+    request: RegionComparisonSummaryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        result = GeminiSummaryService().build(
+            db=db,
+            region_codes=request.region_codes,
+            contract_type=request.contract_type,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiSummaryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RegionComparisonSummaryResponse(
+        region_codes=request.region_codes,
+        contract_type=request.contract_type,
+        summary=result.summary,
+        mentioned_metrics=result.mentioned_metrics,
+        data_warning=result.data_warning,
+    )
 
 
 # ==================================================
@@ -465,6 +574,13 @@ def get_region_percentiles(
         definition = definitions.get(row.metric_key)
         if definition is None:
             continue
+        percentile_label, display_percent = (
+            PercentileService.build_display_percentile(
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+            )
+        )
         metrics.append(
             MetricPercentileItem(
                 category_key=row.category_key,
@@ -477,6 +593,8 @@ def get_region_percentiles(
                 rank_order=row.rank_order,
                 cohort_size=row.cohort_size,
                 top_percent=row.top_percent,
+                percentile_label=percentile_label,
+                display_percent=display_percent,
                 data_version=row.data_version,
             )
         )
@@ -487,17 +605,27 @@ def get_region_percentiles(
     }
     metrics.sort(key=lambda item: metric_order.get(item.metric_key, 999))
 
-    categories = [
-        CategoryPercentileItem(
-            category_key=row.category_key,
-            category_score=row.category_score,
-            rank_order=row.rank_order,
-            cohort_size=row.cohort_size,
-            top_percent=row.top_percent,
-            feature_version=row.feature_version,
+    categories = []
+    for row in category_rows:
+        percentile_label, display_percent = (
+            PercentileService.build_display_percentile(
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+            )
         )
-        for row in category_rows
-    ]
+        categories.append(
+            CategoryPercentileItem(
+                category_key=row.category_key,
+                category_score=row.category_score,
+                rank_order=row.rank_order,
+                cohort_size=row.cohort_size,
+                top_percent=row.top_percent,
+                percentile_label=percentile_label,
+                display_percent=display_percent,
+                feature_version=row.feature_version,
+            )
+        )
     category_order = {
         "convenience": 0,
         "safety": 1,
@@ -519,7 +647,10 @@ def get_region_percentiles(
         categories=categories,
         traffic=TrafficAvailability(
             available=True,
-            message="출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다.",
+            message=(
+                "출퇴근 시간대 버스 이용 밀도와 지하철 접근성 데이터를 "
+                "제공합니다."
+            ),
         ),
     )
 
@@ -662,6 +793,7 @@ def get_region_comparison(
 )
 def get_similar_regions(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = (
@@ -710,13 +842,14 @@ def get_similar_regions(
 
     feature_version = feature.feature_version
 
-    model_version = "basic-v1"
+    model_version = settings.SIMILARITY_MODEL_VERSION
 
     rows = similarity_repository.get_similar_regions(
         db=db,
         region_code=region_code,
         feature_version=feature_version,
         model_version=model_version,
+        contract_type=contract_type,
     )
 
     if not rows:
@@ -749,11 +882,30 @@ def get_similar_regions(
             )
         )
 
+    housing_metric_key = (
+        MetricKey.HOUSING_JEONSE_DEPOSIT
+        if contract_type == "jeonse"
+        else MetricKey.HOUSING_MONTHLY_RENT
+    )
+    housing_metric_applied = (
+        db.query(CleanedDatasetValue.id)
+        .filter(
+            CleanedDatasetValue.region_code == region_code,
+            CleanedDatasetValue.metric_key == housing_metric_key,
+            CleanedDatasetValue.data_version == settings.DATA_VERSION,
+        )
+        .first()
+        is not None
+    )
+
     return SimilarRegionResponse(
         region_code=region.region_code,
         region_name=region.region_name,
+        contract_type=contract_type,
         feature_version=feature_version,
         model_version=model_version,
+        housing_metric_applied=housing_metric_applied,
+        data_warning=not housing_metric_applied,
         similar_regions=similar_regions,
     )
 
@@ -769,6 +921,7 @@ def get_similar_regions(
 )
 def get_region_recommendations(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = db.query(Region).filter(Region.region_code == region_code).first()
@@ -805,11 +958,13 @@ def get_region_recommendations(
     return RegionRecommendationResponse(
         region_code=region.region_code,
         region_name=region.region_name,
+        contract_type=contract_type,
         feature_version=feature.feature_version,
         recommendations=RegionRecommendationBuilder.build(
             db=db,
             region_code=region_code,
             feature_version=feature.feature_version,
+            contract_type=contract_type,
         ),
     )
 
@@ -825,6 +980,7 @@ def get_region_recommendations(
 )
 def get_housing_visualization(
     region_code: str,
+    contract_type: Literal["jeonse", "monthly"] = Query(...),
     db: Session = Depends(get_db),
 ):
     region = (
@@ -849,13 +1005,21 @@ def get_housing_visualization(
     result = HousingVisualizationBuilder.build(
         db=db,
         region_code=region_code,
+        contract_type=contract_type,
     )
 
     return HousingVisualizationResponse(
         region_code=region.region_code,
         region_name=region.region_name,
-        data_period_start="2024-08",
-        data_period_end="2025-07",
+        contract_type=contract_type,
+        data_period_start=(
+            f"{HousingVisualizationBuilder.DEAL_YMDS[0][:4]}-"
+            f"{HousingVisualizationBuilder.DEAL_YMDS[0][4:]}"
+        ),
+        data_period_end=(
+            f"{HousingVisualizationBuilder.DEAL_YMDS[-1][:4]}-"
+            f"{HousingVisualizationBuilder.DEAL_YMDS[-1][4:]}"
+        ),
         housing=result["region"],
         seoul_average={
             "officetel": (result["seoul"]["officetel"]["average"]),

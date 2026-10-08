@@ -9,9 +9,8 @@ from app.core.constants.metric import MetricKey
 
 
 SIMILARITY_METRICS = [
-    MetricKey.OFFICETEL_MODE,
-    MetricKey.ROWHOUSE_MODE,
-    MetricKey.APARTMENT_MODE,
+    MetricKey.HOUSING_JEONSE_DEPOSIT,
+    MetricKey.HOUSING_MONTHLY_RENT,
 
     MetricKey.NOISE_COMPLAINT_COUNT,
     MetricKey.NOISE_CONSTRUCTION_SITE_COUNT,
