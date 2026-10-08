@@ -8,6 +8,7 @@ from sqlalchemy import Numeric
 from sqlalchemy import String
 from sqlalchemy import Integer
 from sqlalchemy import UniqueConstraint
+from sqlalchemy.dialects import mysql
 from sqlalchemy.sql import func
 
 from app.core.database import Base
@@ -20,6 +21,7 @@ class RegionSimilarity(Base):
         UniqueConstraint(
             "region_code",
             "similar_region_code",
+            "contract_type",
             "feature_version",
             "model_version",
             name="uq_similarity_pair",
@@ -27,6 +29,7 @@ class RegionSimilarity(Base):
         UniqueConstraint(
             "region_code",
             "rank_order",
+            "contract_type",
             "feature_version",
             "model_version",
             name="uq_similarity_rank",
@@ -70,7 +73,7 @@ class RegionSimilarity(Base):
     )
 
     rank_order = Column(
-        Integer,
+        Integer().with_variant(mysql.TINYINT(), "mysql"),
         nullable=False,
     )
 
@@ -98,4 +101,9 @@ class RegionSimilarity(Base):
         DateTime,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    contract_type = Column(
+        String(10),
+        nullable=False,
     )

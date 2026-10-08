@@ -88,6 +88,8 @@ class MetricPercentileItem(BaseModel):
     rank_order: int
     cohort_size: int
     top_percent: float
+    percentile_label: Literal["상위", "하위"]
+    display_percent: int
     data_version: str
 
 
@@ -97,6 +99,8 @@ class CategoryPercentileItem(BaseModel):
     rank_order: int
     cohort_size: int
     top_percent: float
+    percentile_label: Literal["상위", "하위"]
+    display_percent: int
     feature_version: str
 
 
@@ -120,6 +124,7 @@ class RegionPercentileResponse(BaseModel):
 
 class RegionSummaryRequest(BaseModel):
     region_codes: list[str] = Field(min_length=1, max_length=3)
+    contract_type: Literal["jeonse", "monthly"] | None = None
 
 
 class RegionSummaryResponse(BaseModel):
@@ -129,19 +134,62 @@ class RegionSummaryResponse(BaseModel):
     data_warning: bool
 
 
+class RegionComparisonSummaryRequest(BaseModel):
+    region_codes: list[str] = Field(min_length=2, max_length=3)
+    contract_type: Literal["jeonse", "monthly"]
+
+
+class RegionComparisonSummaryResponse(BaseModel):
+    summary_type: Literal["comparison"] = "comparison"
+    region_codes: list[str]
+    contract_type: Literal["jeonse", "monthly"]
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+AnalysisCategory = Literal[
+    "noise",
+    "safety",
+    "convenience",
+    "traffic",
+    "housing",
+    "demographics",
+]
+
+
 class RegionCategorySummaryRequest(BaseModel):
+    categories: list[AnalysisCategory] | None = None
+    contract_type: Literal["jeonse", "monthly"]
+
+
+LegacyAnalysisCategory = Literal[
+    "convenience", "safety", "noise", "population", "traffic"
+]
+
+
+class LegacyRegionCategorySummaryRequest(BaseModel):
     region_code: str
-    categories: list[Literal[
-        "convenience", "safety", "noise", "population", "traffic"
-    ]] | None = None
+    categories: list[LegacyAnalysisCategory] | None = None
+
+
+class LegacyRegionCategorySummaryItem(BaseModel):
+    category_key: LegacyAnalysisCategory
+    title: str
+    available: bool
+    summary: str
+    mentioned_metrics: list[str]
+    data_warning: bool
+
+
+class LegacyRegionCategorySummaryResponse(BaseModel):
+    region_code: str
+    region_name: str
+    data_version: str
+    summaries: list[LegacyRegionCategorySummaryItem]
 
 
 class RegionCategorySummaryItem(BaseModel):
-    category_key: Literal[
-        "convenience", "safety", "noise", "population", "traffic"
-    ]
-    title: str
-    available: bool
     summary: str
     mentioned_metrics: list[str]
     data_warning: bool
@@ -150,8 +198,10 @@ class RegionCategorySummaryItem(BaseModel):
 class RegionCategorySummaryResponse(BaseModel):
     region_code: str
     region_name: str
+    contract_type: Literal["jeonse", "monthly"]
     data_version: str
-    summaries: list[RegionCategorySummaryItem]
+    summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
+    data_warning: bool
 
 
 # ==================================================
@@ -178,6 +228,7 @@ class HousingVisualizationSeoulAverage(BaseModel):
 class HousingVisualizationResponse(BaseModel):
     region_code: str
     region_name: str
+    contract_type: Literal["jeonse", "monthly"]
 
     data_period_start: str
     data_period_end: str
@@ -219,6 +270,7 @@ class RegionRecommendationItem(BaseModel):
 class RegionRecommendationResponse(BaseModel):
     region_code: str
     region_name: str
+    contract_type: Literal["jeonse", "monthly"]
     feature_version: str
     recommendations: dict[str, list[RegionRecommendationItem]]
 
@@ -268,7 +320,10 @@ class SimilarRegionResponse(BaseModel):
     region_code: str
     region_name: str
 
+    contract_type: Literal["jeonse", "monthly"]
     feature_version: str
     model_version: str
+    housing_metric_applied: bool
+    data_warning: bool
 
     similar_regions: list[SimilarRegionItem]

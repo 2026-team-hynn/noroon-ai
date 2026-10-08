@@ -5,6 +5,9 @@ from app.core.constants.metric import MetricKey
 
 
 class FeatureNormalizer:
+    PRE_SCORED_METRICS = {
+        MetricKey.SUBWAY_ACCESSIBILITY_SCORE,
+    }
     REVERSE_METRICS = {
         MetricKey.NOISE_COMPLAINT_COUNT_PER_AREA,
         MetricKey.NOISE_CONSTRUCTION_SITE_COUNT_PER_AREA,
@@ -40,6 +43,12 @@ class FeatureNormalizer:
         - Commercial per-area metrics:
             log1p transformation followed by Min-Max normalization
         """
+
+        if metric_key in self.PRE_SCORED_METRICS:
+            return max(
+                Decimal("0"),
+                min(Decimal("100"), value),
+            ).quantize(Decimal("0.01"))
 
         if max_value == min_value:
             return Decimal("0.00")

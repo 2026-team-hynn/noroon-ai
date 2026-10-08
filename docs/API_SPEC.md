@@ -166,11 +166,11 @@ Content-Type: application/json
 
 ---
 
-## 4. Gemini AI 지역 요약
+## 4. Gemini AI 지역 비교 요약
 
-### `POST /api/v1/regions/ai-summary`
+### `POST /api/v1/regions/comparison-summary`
 
-동 1개는 단일 요약, 동 2~3개는 비교 요약을 생성합니다.
+동 2~3개의 비교 요약을 생성합니다. 기존 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -190,13 +190,15 @@ Content-Type: application/json
 ### Body
 ```json
 {
-  "region_codes": ["1111010100", "1111010200"]
+  "region_codes": ["1111010100", "1111010200"],
+  "contract_type": "jeonse"
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| region_codes | string[] | Y | 법정동 코드 1~3개. 2개도 비교 요약 가능 |
+| region_codes | string[] | Y | 비교할 법정동 코드 2~3개 |
+| contract_type | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ---
 
@@ -206,7 +208,9 @@ Content-Type: application/json
 ```json
 {
   "summary_type": "comparison",
-  "summary": "두 지역 모두 생활편의 수준은 평균 이상입니다.",
+  "region_codes": ["1111010100", "1111010200"],
+  "contract_type": "jeonse",
+  "summary": "청운동과 신교동은 안전 측면에서 비슷한 편입니다.",
   "mentioned_metrics": ["cctv_count", "medical_facility_count"],
   "data_warning": false
 }
@@ -214,7 +218,9 @@ Content-Type: application/json
 
 | 이름 | 타입 | 설명 |
 | --- | --- | --- |
-| summary_type | string | `single` 또는 `comparison` |
+| summary_type | string | 항상 `comparison` |
+| region_codes | string[] | 비교한 법정동 코드 |
+| contract_type | string | 비교에 적용한 계약 유형 |
 | summary | string | Gemini가 생성한 요약 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
@@ -254,11 +260,11 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ---
 
-## 5. 단일 동 카테고리별 AI 요약
+## 5. 단일 동 카테고리별 AI 분석 요약
 
-### `POST /api/v1/regions/ai-summary/categories`
+### `POST /api/v1/regions/{region_code}/analysis-summaries`
 
-동 1개의 생활편의·안전·소음·인구·교통 요약을 카테고리별로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도를 근거로 Gemini RAG 요약을 생성합니다.
+동 1개의 소음·안전·생활편의·교통·주거비·인구 요약을 카테고리 키별 객체로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -273,20 +279,20 @@ Content-Type: application/json
 
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
-| - | - | - | - | - |
+| region_code | path | string | Y | 10자리 법정동 코드 |
 
 ### Body
 ```json
 {
-  "region_code": "1111010200",
-  "categories": ["convenience", "safety", "noise", "population", "traffic"]
+  "categories": ["noise", "safety", "convenience", "traffic", "housing", "demographics"],
+  "contract_type": "monthly"
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `region_code` | string | Y | 10자리 법정동 코드 |
-| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 5개 반환 |
+| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 6개 반환 |
+| `contract_type` | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ---
 
@@ -297,29 +303,27 @@ Content-Type: application/json
 {
   "region_code": "1111010200",
   "region_name": "신교동",
-  "data_version": "2026.08-percentile-v1",
-  "summaries": [
-    {
-      "category_key": "traffic",
-      "title": "교통",
-      "available": true,
-      "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
-      "mentioned_metrics": ["commute_bus_passenger_density"],
+  "contract_type": "monthly",
+  "data_version": "2026.08-percentile-v3",
+  "summaries": {
+    "traffic": {
+      "summary": "출퇴근 시간대 버스 이용이 활발하고 지하철 접근성이 좋은 편입니다.",
+      "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score"],
       "data_warning": false
     }
-  ]
+  },
+  "data_warning": false
 }
 ```
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `summaries` | object[] | 요청한 카테고리 순서의 요약 목록 |
-| `summaries[].category_key` | string | 카테고리 키 |
-| `summaries[].title` | string | 화면 표시용 카테고리명 |
-| `summaries[].available` | boolean | 데이터·요약 제공 가능 여부 |
-| `summaries[].summary` | string | 카테고리 요약 문장 |
-| `summaries[].mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
-| `summaries[].data_warning` | boolean | 데이터 주의 여부 |
+| `summaries` | object | 카테고리 키로 바로 접근할 수 있는 요약 객체 |
+| `contract_type` | string | 주거비 요약에 적용한 계약 유형 |
+| `summaries.{category}.summary` | string | 카테고리 요약 문장 |
+| `summaries.{category}.mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
+| `summaries.{category}.data_warning` | boolean | 해당 카테고리 데이터 주의 여부 |
+| `data_warning` | boolean | 카테고리 중 하나라도 주의가 필요한 경우 `true` |
 
 ---
 
@@ -448,7 +452,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `traffic_score` | number | 출퇴근 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -535,7 +539,7 @@ Content-Type: application/json
 | `noise_score` | number | 소음 점수 |
 | `safety_score` | number | 안전 점수 |
 | `convenience_score` | number | 생활편의 점수 |
-| `traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `traffic_score` | number | 출퇴근 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `base_score` | number | 노른 종합 점수 |
 
 ---
@@ -558,7 +562,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
-생활편의·안전·소음·인구·교통 지표의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도를 기준으로 합니다.
+생활편의·안전·소음·인구·교통 metric의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 기준으로 합니다.
 
 ## Request
 
@@ -589,7 +593,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "calculation_version": "2026.08",
+  "calculation_version": "2026.10-percentile-v3",
   "metrics": [
     {
       "category_key": "safety",
@@ -602,6 +606,8 @@ Content-Type: application/json
       "rank_order": 12,
       "cohort_size": 467,
       "top_percent": 2.57,
+      "percentile_label": "상위",
+      "display_percent": 3,
       "data_version": "2026"
     }
   ],
@@ -612,12 +618,14 @@ Content-Type: application/json
       "rank_order": 20,
       "cohort_size": 467,
       "top_percent": 4.28,
-      "feature_version": "2026.08"
+      "percentile_label": "상위",
+      "display_percent": 4,
+      "feature_version": "2026.10"
     }
   ],
   "traffic": {
     "available": true,
-    "message": "출퇴근 시간대 버스 이용 밀도 데이터를 제공합니다."
+    "message": "출퇴근 시간대 버스 이용 밀도와 지하철 접근성 데이터를 제공합니다."
   }
 }
 ```
@@ -638,12 +646,16 @@ Content-Type: application/json
 | `metrics[].rank_order` | integer | 서울 467개 동 내 순위 |
 | `metrics[].cohort_size` | integer | 비교 모집단 수 |
 | `metrics[].top_percent` | number | 상위 백분율 |
+| `metrics[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
+| `metrics[].display_percent` | integer | 상세페이지 태그에 표시할 1~50 정수 백분율 |
 | `metrics[].data_version` | string | 원천 지표 데이터 버전 |
 | `categories` | object[] | 카테고리 점수 백분위 목록 |
 | `categories[].category_score` | number | 카테고리 점수 |
 | `categories[].top_percent` | number | 카테고리 상위 백분율 |
+| `categories[].percentile_label` | string | 상세페이지 표시 구분: `상위` 또는 `하위` |
+| `categories[].display_percent` | integer | 상세페이지 태그에 표시할 1~50 정수 백분율 |
 | `traffic` | object | 교통 지표 제공 상태 |
-| `traffic.available` | boolean | 출퇴근 버스 이용 밀도 데이터 제공 여부 |
+| `traffic.available` | boolean | 버스 이용 밀도와 지하철 접근성 데이터 제공 여부 |
 | `traffic.message` | string | 교통 지표 안내 문구 |
 
 ---
@@ -728,7 +740,7 @@ Content-Type: application/json
 | `scores.convenience` | object | 생활편의 점수 비교 |
 | `scores.safety` | object | 안전 점수 비교 |
 | `scores.noise` | object | 소음 점수 비교 |
-| `scores.traffic` | object | 출퇴근 버스 이용 밀도 기반 교통 점수 비교 |
+| `scores.traffic` | object | 버스 이용 밀도와 지하철 접근성 기반 교통 점수 비교 |
 | `scores.*.region_score` | number | 해당 법정동 점수 |
 | `scores.*.sigungu_average_score` | number | 소속 자치구 법정동 평균 점수 |
 | `scores.*.seoul_average_score` | number | 서울시 법정동 평균 점수 |
@@ -820,7 +832,7 @@ Content-Type: application/json
 | `*.noise_score` | number | 소음 점수 |
 | `*.safety_score` | number | 안전 점수 |
 | `*.convenience_score` | number | 생활편의 점수 |
-| `*.traffic_score` | number | 출퇴근 시간대 버스 이용 밀도 기반 교통 점수 |
+| `*.traffic_score` | number | 버스 이용 밀도와 지하철 접근성 기반 교통 점수 |
 | `*.base_score` | number | 노른 종합 점수 |
 
 ---
@@ -843,7 +855,11 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/similar`
 
-기존 혼합 피처 유사도 모델(`basic-v1`)로 계산된 유사지역 최대 10개를 반환합니다.
+온보딩에서 선택한 계약 유형에 맞춰 전세금 또는 월세액 하나만 반영한
+유사도 모델(`similarity-v2`)의 유사지역 최대 10개를 반환합니다.
+
+선택한 거주비 metric이 조회 동에 없으면 거주비 차원을 제외한 공통 피처로
+계산하며, 이 경우 `housing_metric_applied=false`, `data_warning=true`입니다.
 
 ## Request
 
@@ -859,6 +875,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -874,8 +891,11 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
+  "contract_type": "jeonse",
   "feature_version": "2026.08",
-  "model_version": "basic-v1",
+  "model_version": "similarity-v2",
+  "housing_metric_applied": true,
+  "data_warning": false,
   "similar_regions": [
     {
       "region_code": "1144011200",
@@ -893,8 +913,11 @@ Content-Type: application/json
 | --- | --- | --- |
 | `region_code` | string | 조회한 법정동 코드 |
 | `region_name` | string | 조회한 법정동 이름 |
+| `contract_type` | string | 유사도 계산에 적용한 계약 유형 |
 | `feature_version` | string | 유사도 계산에 사용한 피처 버전 |
 | `model_version` | string | 유사도 모델 버전 |
+| `housing_metric_applied` | boolean | 선택한 거주비 metric 반영 여부 |
+| `data_warning` | boolean | 거주비 결측으로 공통 피처 fallback을 사용했는지 여부 |
 | `similar_regions` | object[] | 유사지역 목록. 현재 최대 10개 |
 | `similar_regions[].region_code` | string | 유사 법정동 코드 |
 | `similar_regions[].region_name` | string | 유사 법정동 이름 |
@@ -931,7 +954,7 @@ Content-Type: application/json
 카테고리별 5개 추천 동을 반환합니다.
 
 - `score`: 기존 유사지역 10개 중 노른점수 높은 순 5개
-- `housing`: 오피스텔·다세대·아파트 값 중 0을 제외한 평균 주거비가 가까운 5개
+- `housing`: 선택한 계약 유형의 대표 전세금 또는 대표 월세가 가까운 5개
 - `commute_bus`: 오전·오후 버스 이용객을 동 면적으로 보정한 평균 밀도가 가까운 5개
 
 주거비·버스 밀도 차이는 소수점 첫째 자리까지 비교하며, 동률은 노른점수 내림차순입니다.
@@ -950,6 +973,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -965,6 +989,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
+  "contract_type": "monthly",
   "feature_version": "2026.08",
   "recommendations": {
     "score": [
@@ -983,7 +1008,7 @@ Content-Type: application/json
         "region_name": "천호동",
         "rank": 1,
         "base_score": 67.01,
-        "comparison_value": 2812.5,
+        "comparison_value": 70.0,
         "difference": 0.0
       }
     ],
@@ -1001,22 +1026,23 @@ Content-Type: application/json
 }
 ```
 
-`comparison_value`는 `housing`에서 평균 주거비, `commute_bus`에서 출퇴근 버스 밀도입니다. `score`에서는 사용하지 않아 `null`입니다.
+`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `commute_bus`에서 출퇴근 버스 밀도입니다. `score`에서는 사용하지 않아 `null`입니다. 주거 금액 단위는 만 원입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `region_code` | string | 조회한 법정동 코드 |
 | `region_name` | string | 조회한 법정동 이름 |
+| `contract_type` | string | 주거비 추천에 적용한 계약 유형 |
 | `feature_version` | string | 노른점수 피처 버전 |
 | `recommendations` | object | `score`, `housing`, `commute_bus` 카테고리별 목록 |
 | `recommendations.score` | object[] | 기존 유사지역 10개 중 노른점수 상위 5개 |
-| `recommendations.housing` | object[] | 평균 주거비 차이가 가까운 5개 |
+| `recommendations.housing` | object[] | 대표 전세금 또는 대표 월세 차이가 가까운 5개 |
 | `recommendations.commute_bus` | object[] | 출퇴근 버스 밀도 차이가 가까운 5개 |
 | `recommendations.*[].region_code` | string | 추천 법정동 코드 |
 | `recommendations.*[].region_name` | string | 추천 법정동 이름 |
 | `recommendations.*[].rank` | integer | 카테고리 내 순위 |
 | `recommendations.*[].base_score` | number | 추천 동의 노른점수 |
-| `recommendations.*[].comparison_value` | number \| null | 평균 주거비 또는 버스 밀도. `score`는 `null` |
+| `recommendations.*[].comparison_value` | number \| null | 선택한 주거 금액 또는 버스 밀도. `score`는 `null` |
 | `recommendations.*[].difference` | number \| null | 선택 동과의 값 차이. `score`는 `null` |
 
 ---
@@ -1039,7 +1065,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/housing/visualization`
 
-주택 유형별 대표 주거비와 서울 평균을 반환합니다.
+계약 유형에 따라 주택 유형별 대표 전세금 또는 대표 월세와 서울 평균을 반환합니다. 전세는 보증금만, 월세는 보증금을 제외한 월세액만 사용합니다.
 
 ## Request
 
@@ -1055,6 +1081,7 @@ Content-Type: application/json
 | 이름 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- |
 | region_code | Path | string | Y | 10자리 법정동 코드 |
+| contract_type | Query | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ### Body
 ```json
@@ -1070,27 +1097,29 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "data_period_start": "2024-08",
+  "contract_type": "monthly",
+  "data_period_start": "2020-08",
   "data_period_end": "2025-07",
   "housing": {
-    "officetel": { "count": 4, "value": 3200.0 },
-    "rowhouse": { "count": 8, "value": 2100.0 },
-    "apartment": { "count": 12, "value": 5400.0 }
+    "officetel": { "count": 4, "value": 70.0 },
+    "rowhouse": { "count": 8, "value": 55.0 },
+    "apartment": { "count": 12, "value": 100.0 }
   },
   "seoul_average": {
-    "officetel": 2800.0,
-    "rowhouse": 1900.0,
-    "apartment": 5100.0
+    "officetel": 66.75,
+    "rowhouse": 55.15,
+    "apartment": 101.29
   }
 }
 ```
 
-`value`는 해당 유형의 거래가 없으면 `null`이며, `count`는 사용된 거래 수입니다.
+`value`는 해당 유형의 거래가 없으면 `null`이며, `count`는 사용된 거래 수입니다. `contract_type=jeonse`의 금액 단위는 억 원, `contract_type=monthly`의 금액 단위는 만 원/월입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `region_code` | string | 법정동 코드 |
 | `region_name` | string | 법정동 이름 |
+| `contract_type` | string | 조회에 적용한 계약 유형 |
 | `data_period_start` | string | 거래 데이터 시작 월 (`YYYY-MM`) |
 | `data_period_end` | string | 거래 데이터 종료 월 (`YYYY-MM`) |
 | `housing` | object | 동의 주택 유형별 대표 주거비 |
@@ -1098,9 +1127,9 @@ Content-Type: application/json
 | `housing.rowhouse` | object | 다세대·연립 거래 통계 |
 | `housing.apartment` | object | 아파트 거래 통계 |
 | `housing.*.count` | integer | 해당 유형 거래 수 |
-| `housing.*.value` | number \| null | 해당 유형 대표 주거비 |
+| `housing.*.value` | number \| null | 대표 전세금(억 원) 또는 대표 월세(만 원/월) |
 | `seoul_average` | object | 서울 전체 유형별 평균 주거비 |
-| `seoul_average.*` | number \| null | 유형별 서울 평균 주거비 |
+| `seoul_average.*` | number \| null | 계약 유형에 따른 서울 평균 금액 |
 
 ---
 

@@ -119,14 +119,6 @@ class HousingCollector:
                 )
             )
 
-            monthly_cost = (
-                self._calculate_monthly_cost(
-                    deposit,
-                    monthly_rent,
-                    contract_term,
-                )
-            )
-
             results.append(
                 {
                     "housing_type": housing_type,
@@ -140,8 +132,12 @@ class HousingCollector:
                     ),
                     "deposit": deposit,
                     "monthly_rent": monthly_rent,
+                    "contract_type": (
+                        "jeonse"
+                        if monthly_rent == 0
+                        else "monthly"
+                    ),
                     "contract_term": contract_term,
-                    "monthly_cost": monthly_cost,
                     "deal_year": item.findtext(
                         "dealYear",
                         default="",
@@ -189,19 +185,3 @@ class HousingCollector:
     ) -> int:
 
         return 24
-
-    @staticmethod
-    def _calculate_monthly_cost(
-        deposit: int,
-        monthly_rent: int,
-        contract_term: int,
-    ) -> float:
-
-        if monthly_rent == 0:
-
-            return deposit / contract_term
-
-        return (
-            deposit
-            + monthly_rent * contract_term
-        ) / contract_term

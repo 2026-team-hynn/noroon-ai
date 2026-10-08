@@ -1,7 +1,6 @@
-from collections import defaultdict
-
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.constants.metric import MetricKey
 from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
@@ -12,13 +11,7 @@ from app.models.region_similarity import RegionSimilarity
 class RegionRecommendationBuilder:
 
     TOP_N = 5
-    SIMILARITY_MODEL_VERSION = "basic-v1"
-
-    HOUSING_METRICS = (
-        MetricKey.OFFICETEL_MODE,
-        MetricKey.ROWHOUSE_MODE,
-        MetricKey.APARTMENT_MODE,
-    )
+    SIMILARITY_MODEL_VERSION = settings.SIMILARITY_MODEL_VERSION
 
     @classmethod
     def build(
@@ -26,6 +19,7 @@ class RegionRecommendationBuilder:
         db: Session,
         region_code: str,
         feature_version: str,
+        contract_type: str,
     ) -> dict:
         scores, names = cls._load_scores_and_names(
             db=db,
@@ -37,12 +31,16 @@ class RegionRecommendationBuilder:
                 db=db,
                 region_code=region_code,
                 feature_version=feature_version,
+                contract_type=contract_type,
                 scores=scores,
                 names=names,
             ),
             "housing": cls._build_value_recommendations(
                 region_code=region_code,
-                values=cls._load_housing_averages(db=db),
+                values=cls._load_housing_values(
+                    db=db,
+                    contract_type=contract_type,
+                ),
                 scores=scores,
                 names=names,
             ),
@@ -77,6 +75,7 @@ class RegionRecommendationBuilder:
         db: Session,
         region_code: str,
         feature_version: str,
+        contract_type: str,
         scores: dict[str, float],
         names: dict[str, str],
     ) -> list[dict]:
@@ -86,6 +85,7 @@ class RegionRecommendationBuilder:
                 RegionSimilarity.region_code == region_code,
                 RegionSimilarity.feature_version == feature_version,
                 RegionSimilarity.model_version == cls.SIMILARITY_MODEL_VERSION,
+                RegionSimilarity.contract_type == contract_type,
             )
             .all()
         )
@@ -100,20 +100,20 @@ class RegionRecommendationBuilder:
         return cls._as_items(candidates[:cls.TOP_N], scores, names)
 
     @classmethod
-    def _load_housing_averages(cls, db: Session) -> dict[str, float]:
-        values = cls._load_latest_metric_values(db=db, metric_keys=cls.HOUSING_METRICS)
-        values_by_region: dict[str, list[float]] = defaultdict(list)
-
-        for metric_key in cls.HOUSING_METRICS:
-            for region_code, value in values[metric_key].items():
-                if value > 0:
-                    values_by_region[region_code].append(value)
-
-        return {
-            region_code: sum(region_values) / len(region_values)
-            for region_code, region_values in values_by_region.items()
-            if region_values
-        }
+    def _load_housing_values(
+        cls,
+        db: Session,
+        contract_type: str,
+    ) -> dict[str, float]:
+        metric_key = (
+            MetricKey.HOUSING_JEONSE_DEPOSIT
+            if contract_type == "jeonse"
+            else MetricKey.HOUSING_MONTHLY_RENT
+        )
+        return cls._load_latest_metric_values(
+            db=db,
+            metric_keys=(metric_key,),
+        )[metric_key]
 
     @classmethod
     def _load_commute_bus_densities(cls, db: Session) -> dict[str, float]:

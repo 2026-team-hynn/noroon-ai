@@ -38,7 +38,11 @@ class HousingCleanedDatasetService:
             region_code=region_code,
             metric_key=metric_key,
             metric_value=metric_value,
-            aggregation_method=AggregationMethod.MODE,
+            aggregation_method=(
+                AggregationMethod.COUNT
+                if metric_key.endswith("_count")
+                else AggregationMethod.MODE
+            ),
             normalization_method=NormalizationMethod.NONE,
             data_version=cls.DATA_VERSION,
         )

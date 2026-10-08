@@ -1,21 +1,10 @@
-from app.core.database import (
-    SessionLocal,
-)
-from app.pipelines.housing_pipeline import (
-    HousingPipeline,
-)
+from app.batch.build_housing_metrics import main as build_housing_metrics
+from app.batch.collect_housing_history import main as collect_housing_history
 
 
 def main() -> None:
-    db = SessionLocal()
-
-    try:
-        HousingPipeline.run(
-            db=db,
-        )
-
-    finally:
-        db.close()
+    collect_housing_history()
+    build_housing_metrics()
 
 
 if __name__ == "__main__":

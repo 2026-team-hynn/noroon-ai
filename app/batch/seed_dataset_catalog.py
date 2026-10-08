@@ -67,6 +67,15 @@ DATASETS = [
         origin_unit="km2",
         refresh_cycle="yearly",
     ),
+    DatasetCatalog(
+        dataset_code="subway",
+        dataset_name="지하철 접근성",
+        category_key="traffic",
+        source_org="Seoul Open Data / BE snapshot",
+        source_type="json_snapshot",
+        origin_unit="score",
+        refresh_cycle="snapshot",
+    ),
 
 ]
 

@@ -9,3 +9,5 @@ class NormalizationMethod:
     LOG = "log"
 
     PERCENT = "percent"
+
+    PRE_SCORED = "pre_scored"

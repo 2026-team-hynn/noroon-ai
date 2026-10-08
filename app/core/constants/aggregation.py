@@ -9,3 +9,5 @@ class AggregationMethod:
     AVERAGE = "average"
 
     SUM = "sum"
+
+    WEIGHTED_SUM = "weighted_sum"
