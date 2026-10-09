@@ -1,11 +1,94 @@
 import pytest
+from unittest.mock import Mock
 
 from app.services.gemini_summary_service import (
+    GeminiCategorySummaryItem,
+    GeminiCategorySummaryOutput,
     GeminiSummaryError,
+    GeminiSummaryOutput,
     GeminiSummaryService,
 )
 from fastapi.testclient import TestClient
 from app.main import app
+
+
+def test_single_summary_releases_db_connection_before_gemini(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = Mock()
+    service = GeminiSummaryService()
+    monkeypatch.setattr(
+        "app.services.gemini_summary_service.settings.GEMINI_API_KEY", "test-key"
+    )
+    monkeypatch.setattr(
+        "app.services.gemini_summary_service.settings.GEMINI_FILE_SEARCH_STORE_NAME",
+        "test-store",
+    )
+    monkeypatch.setattr(
+        service,
+        "_build_payload",
+        lambda **_kwargs: {"regions": [{}], "calculation_version": "test"},
+    )
+    monkeypatch.setattr(service, "_summary_violations", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        service,
+        "_comparison_mentioned_metrics",
+        lambda **kwargs: kwargs["mentioned_metrics"],
+    )
+
+    def generate(_prompt: str, _response_model: type) -> GeminiSummaryOutput:
+        db.rollback.assert_called_once()
+        return GeminiSummaryOutput(
+            summary="안전한 편입니다.", mentioned_metrics=[], data_warning=False
+        )
+
+    monkeypatch.setattr(service, "_generate_structured", generate)
+    service.build(db=db, region_codes=["1111010100"])
+
+
+def test_category_summary_releases_db_connection_before_gemini(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = Mock()
+    service = GeminiSummaryService()
+    monkeypatch.setattr(
+        "app.services.gemini_summary_service.settings.GEMINI_API_KEY", "test-key"
+    )
+    monkeypatch.setattr(
+        "app.services.gemini_summary_service.settings.GEMINI_FILE_SEARCH_STORE_NAME",
+        "test-store",
+    )
+    monkeypatch.setattr(
+        service,
+        "_build_payload",
+        lambda **_kwargs: {
+            "calculation_version": "test",
+            "regions": [
+                {
+                    "region_code": "1111010100",
+                    "region_name": "테스트동",
+                    "metrics": [],
+                    "demographics_metrics": [],
+                }
+            ],
+        },
+    )
+
+    def generate(_prompt: str, _response_model: type) -> GeminiCategorySummaryOutput:
+        db.rollback.assert_called_once()
+        return GeminiCategorySummaryOutput(
+            summaries=[
+                GeminiCategorySummaryItem(
+                    category_key="noise",
+                    summary="소음 부담이 적은 편입니다.",
+                    mentioned_metrics=[],
+                    data_warning=False,
+                )
+            ]
+        )
+
+    monkeypatch.setattr(service, "_generate_structured", generate)
+    service.build_category_summaries(db=db, region_code="1111010100", categories=["noise"])
 
 
 def test_two_regions_are_allowed_before_gemini_configuration_check(

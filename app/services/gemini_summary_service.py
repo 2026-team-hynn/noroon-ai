@@ -114,6 +114,8 @@ class GeminiSummaryService:
             region_codes=region_codes,
             contract_type=contract_type,
         )
+        # Gemini calls can take minutes; do not hold a pooled DB connection while waiting.
+        db.rollback()
         task_type = "single_summary" if len(region_codes) == 1 else "comparison_summary"
         if task_type == "comparison_summary":
             payload = self._build_comparison_payload(payload)
@@ -221,6 +223,8 @@ class GeminiSummaryService:
             region_codes=[region_code],
             contract_type=contract_type,
         )
+        # The payload is plain data; release the read transaction before external I/O.
+        db.rollback()
         region_payload = payload["regions"][0]
         summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
         gemini_categories = list(selected_categories)
