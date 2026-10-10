@@ -1,6 +1,8 @@
 import pytest
 
 from app.services.gemini_summary_service import (
+    GeminiCategorySummaryItem,
+    GeminiCategorySummaryOutput,
     GeminiSummaryError,
     GeminiSummaryService,
 )
@@ -190,6 +192,62 @@ def test_summary_language_rejects_technical_terms_and_missing_regions() -> None:
     assert "금지어 '보통' 사용" in violations
     assert "금지어 'CCTV 수' 사용" in violations
     assert "지역 이름 '신교동' 누락" in violations
+
+
+def test_category_summary_rejects_omitted_metric_subject() -> None:
+    output = GeminiCategorySummaryOutput(
+        summaries=[
+            GeminiCategorySummaryItem(
+                category_key="safety",
+                summary="침수 피해가 드문 편이며, 다소 부족한 편입니다.",
+                mentioned_metrics=["flood_event_count", "cctv_count"],
+                data_warning=False,
+            )
+        ]
+    )
+
+    violations = GeminiSummaryService._category_summary_violations(
+        output=output,
+        category_input=[
+            {
+                "category_key": "safety",
+                "metrics": [
+                    {"metric_key": "flood_event_count"},
+                    {"metric_key": "cctv_count"},
+                ],
+            }
+        ],
+    )
+
+    assert "'safety' 요약에서 'cctv_count' 대상 누락" in violations
+
+
+def test_category_summary_accepts_one_sentence_with_all_metric_subjects() -> None:
+    output = GeminiCategorySummaryOutput(
+        summaries=[
+            GeminiCategorySummaryItem(
+                category_key="safety",
+                summary="침수 피해가 드문 편이며, CCTV가 다소 부족한 편입니다.",
+                mentioned_metrics=["flood_event_count", "cctv_count"],
+                data_warning=False,
+            )
+        ]
+    )
+
+    violations = GeminiSummaryService._category_summary_violations(
+        output=output,
+        category_input=[
+            {
+                "category_key": "safety",
+                "metrics": [
+                    {"metric_key": "flood_event_count"},
+                    {"metric_key": "cctv_count"},
+                ],
+            }
+        ],
+    )
+
+    assert violations == []
 
 
 def test_comparison_summary_requires_selected_difference_sentence() -> None:

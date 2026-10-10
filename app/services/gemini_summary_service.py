@@ -63,6 +63,25 @@ class GeminiSummaryService:
         "traffic",
         "demographics",
     )
+    CATEGORY_METRIC_MARKERS = {
+        "noise_complaint_count": ("소음",),
+        "noise_construction_site_count": ("공사",),
+        "cctv_count": ("CCTV",),
+        "flood_event_count": ("침수",),
+        "restaurant_count": ("식당",),
+        "convenience_facility_count": ("생활 편의시설",),
+        "medical_facility_count": ("의료시설",),
+        "education_leisure_facility_count": ("여가", "교육"),
+        "commute_bus_passenger_density": ("버스",),
+        "subway_accessibility_score": ("지하철",),
+        "population_age_under_20_ratio": ("20세 미만",),
+        "population_age_20_39_ratio": ("20·30대",),
+        "population_age_40_59_ratio": ("40·50대",),
+        "population_age_60_79_ratio": ("60·70대",),
+        "population_age_80_plus_ratio": ("80대 이상",),
+        "population_domestic_ratio": ("내국인",),
+        "population_foreign_ratio": ("외국인",),
+    }
 
     @staticmethod
     def _generate_structured(prompt: str, response_model: type[BaseModel]) -> BaseModel:
@@ -260,6 +279,9 @@ class GeminiSummaryService:
                 "혼잡도, 밀집도, CCTV 수, 공사장 수, 설치를 쓰지 않는다. "
                 "average는 '평범한 수준입니다'로 표현한다. "
                 "각 metric의 phrase를 그대로 활용해 자연스럽게 묶는다. "
+                "카테고리마다 반드시 한 문장만 작성한다. "
+                "각 phrase의 대상(CCTV, 침수 피해, 버스, 지하철, 시설, 연령대 등)을 "
+                "생략하지 않고 모든 입력 phrase의 의미를 포함한다. "
                 "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
                 f"input={json.dumps(category_input, ensure_ascii=False)}"
@@ -271,19 +293,23 @@ class GeminiSummaryService:
                         GeminiCategorySummaryOutput,
                     )
                 except Exception as exc:
-                    raise GeminiSummaryError(
-                        "Gemini 카테고리 요약 생성에 실패했습니다."
-                    ) from exc
-                violations = [
-                    violation
-                    for item in output.summaries
-                    for violation in self._summary_violations(item.summary)
-                ]
+                    if attempt == self.MAX_RETRY_COUNT - 1:
+                        raise GeminiSummaryError(
+                            "Gemini 카테고리 요약 생성에 실패했습니다: "
+                            f"{exc}"
+                        ) from exc
+                    time.sleep(2 ** (attempt + 1))
+                    continue
+                violations = self._category_summary_violations(
+                    output=output,
+                    category_input=category_input,
+                )
                 if not violations:
                     break
                 if attempt == self.MAX_RETRY_COUNT - 1:
                     raise GeminiSummaryError(
-                        "Gemini 카테고리 요약이 문장 규칙을 충족하지 못했습니다."
+                        "Gemini 카테고리 요약이 문장 규칙을 충족하지 못했습니다: "
+                        + ", ".join(dict.fromkeys(violations))
                     )
                 prompt += (
                     "\n이전 응답은 다음 이유로 사용할 수 없다: "
@@ -329,6 +355,37 @@ class GeminiSummaryService:
             "summaries": summaries,
             "data_warning": any(item["data_warning"] for item in summaries.values()),
         }
+
+    @classmethod
+    def _category_summary_violations(
+        cls,
+        output: GeminiCategorySummaryOutput,
+        category_input: list[dict],
+    ) -> list[str]:
+        expected_categories = [item["category_key"] for item in category_input]
+        actual_categories = [item.category_key for item in output.summaries]
+        violations: list[str] = []
+        if sorted(actual_categories) != sorted(expected_categories):
+            violations.append("요청한 카테고리와 응답 카테고리가 일치하지 않음")
+
+        output_by_category = {item.category_key: item for item in output.summaries}
+        for category in category_input:
+            category_key = category["category_key"]
+            item = output_by_category.get(category_key)
+            if item is None:
+                continue
+            summary = item.summary.strip()
+            violations.extend(cls._summary_violations(summary))
+            if not summary.endswith(".") or ". " in summary:
+                violations.append(f"'{category_key}' 요약이 한 문장이 아님")
+            for metric in category["metrics"]:
+                metric_key = metric["metric_key"]
+                markers = cls.CATEGORY_METRIC_MARKERS.get(metric_key, ())
+                if markers and not any(marker in summary for marker in markers):
+                    violations.append(
+                        f"'{category_key}' 요약에서 '{metric_key}' 대상 누락"
+                    )
+        return violations
 
     def _build_payload(
         self,
