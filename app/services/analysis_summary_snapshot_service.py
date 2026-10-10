@@ -56,7 +56,14 @@ class AnalysisSummarySnapshotBuilder:
             metric_states = self._metric_states(region_payload, category_key)
             category_state = categories.get(category_key)
             if category_state is None and category_key == "demographics":
-                category_state = metric_states[0] if metric_states else None
+                category_state = (
+                    metric_states[0]
+                    if metric_states
+                    else {
+                        "level": "average",
+                        "comparison_percentile": 50.0,
+                    }
+                )
             if category_state is None:
                 raise AnalysisSummarySnapshotError(
                     f"{region_code}의 {category_key} 비교 정보를 찾을 수 없습니다."

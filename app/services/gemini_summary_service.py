@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from decimal import Decimal
 
@@ -40,6 +41,17 @@ class GeminiCategorySummaryOutput(BaseModel):
 
 class GeminiSummaryService:
     MAX_RETRY_COUNT = 3
+    MAX_SUMMARY_METRICS = 2
+    AGE_METRIC_KEYS = {
+        "population_age_under_20_ratio",
+        "population_age_20_39_ratio",
+        "population_age_40_59_ratio",
+        "population_age_60_79_ratio",
+        "population_age_80_plus_ratio",
+    }
+    BALANCED_DEMOGRAPHICS_SUMMARY = (
+        "특정 연령대가 두드러지지 않고 조화롭습니다."
+    )
     FORBIDDEN_SUMMARY_TERMS = (
         "지표",
         "데이터",
@@ -247,7 +259,23 @@ class GeminiSummaryService:
         )
         region_payload = payload["regions"][0]
         summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
-        gemini_categories = list(selected_categories)
+        if "demographics" in selected_categories:
+            demographics_metrics = region_payload["demographics_metrics"]
+            summaries_by_category["demographics"] = GeminiCategorySummaryItem(
+                category_key="demographics",
+                summary=self.compose_demographics_summary(
+                    [metric["phrase"] for metric in demographics_metrics]
+                ),
+                mentioned_metrics=[
+                    metric["metric_key"] for metric in demographics_metrics
+                ],
+                data_warning=False,
+            )
+        gemini_categories = [
+            category
+            for category in selected_categories
+            if category != "demographics"
+        ]
 
         if gemini_categories:
             if (
@@ -258,31 +286,28 @@ class GeminiSummaryService:
             category_input = []
             for category_key in gemini_categories:
                 item = {"category_key": category_key}
-                if category_key == "demographics":
-                    item["metrics"] = region_payload["demographics_metrics"]
-                else:
-                    candidates = [
-                        metric
-                        for metric in region_payload["metrics"]
-                        if metric["category_key"] == category_key
-                    ]
-                    item["metrics"] = [
-                        {
-                            key: metric[key]
-                            for key in (
-                                "category_key",
-                                "metric_key",
-                                "level",
-                                "is_zero",
-                                "phrase",
-                            )
-                        }
-                        for metric in sorted(
-                            candidates,
-                            key=self._metric_salience,
-                            reverse=True,
-                        )[:2]
-                    ]
+                candidates = [
+                    metric
+                    for metric in region_payload["metrics"]
+                    if metric["category_key"] == category_key
+                ]
+                item["metrics"] = [
+                    {
+                        key: metric[key]
+                        for key in (
+                            "category_key",
+                            "metric_key",
+                            "level",
+                            "is_zero",
+                            "phrase",
+                        )
+                    }
+                    for metric in sorted(
+                        candidates,
+                        key=self._metric_salience,
+                        reverse=True,
+                    )[: self.MAX_SUMMARY_METRICS]
+                ]
                 category_input.append(item)
 
             prompt = (
@@ -298,6 +323,8 @@ class GeminiSummaryService:
                 "생략하지 않고 모든 입력 phrase의 의미를 포함한다. "
                 "중간 절은 '이며', '이고', '지만' 같은 연결어미로 이어 쓰고, "
                 "'입니다'는 문장 마지막에만 한 번 사용한다. "
+                "둘 이상의 대상에 같은 평가 표현을 쓸 때는 평가를 반복하지 말고 "
+                "대상을 'A와/과 B'로 묶어 한 번만 서술한다. "
                 "'입니다고', '입니다와', '입니다,' 같은 표현은 사용하지 않는다. "
                 "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
@@ -309,6 +336,18 @@ class GeminiSummaryService:
                         prompt,
                         GeminiCategorySummaryOutput,
                     )
+                    metrics_by_category = {
+                        item["category_key"]: item["metrics"]
+                        for item in category_input
+                    }
+                    for summary_item in output.summaries:
+                        summary_item.summary = self.compose_category_summary(
+                            summary_item.category_key,
+                            metrics_by_category.get(
+                                summary_item.category_key,
+                                [],
+                            ),
+                        )
                 except Exception as exc:
                     if attempt == self.MAX_RETRY_COUNT - 1:
                         raise GeminiSummaryError(
@@ -345,11 +384,7 @@ class GeminiSummaryService:
                     ),
                     [],
                 )
-                item.mentioned_metrics = [
-                    metric_key
-                    for metric_key in item.mentioned_metrics
-                    if metric_key in allowed_metrics
-                ] or allowed_metrics
+                item.mentioned_metrics = allowed_metrics
             summaries_by_category = {
                 item.category_key: item for item in output.summaries
             }
@@ -464,6 +499,7 @@ class GeminiSummaryService:
                     direction=row.direction,
                 ),
                 "is_zero": row.display_value == 0,
+                "display_value": float(row.display_value),
                 "comparison_percentile": float(
                     row.top_percent
                     if row.direction == "higher_is_better"
@@ -506,13 +542,9 @@ class GeminiSummaryService:
                         key=lambda item: item[0],
                         default=(Decimal("0"), None),
                     )[1],
-                    "demographics_metrics": [
-                        item[1]
-                        for item in sorted(
-                            population_candidates[code],
-                            key=lambda item: item[0],
-                        )[:3]
-                    ],
+                    "demographics_metrics": self._select_demographics_metrics(
+                        population_candidates[code]
+                    ),
                     "traffic": {
                         "available": True,
                         "basis": [
@@ -567,14 +599,14 @@ class GeminiSummaryService:
                 return "CCTV가 잘 갖춰진 편입니다."
             if low:
                 return "CCTV가 다소 부족한 편입니다."
-            return "CCTV는 평범한 수준입니다."
+            return "CCTV가 많지는 않지만 치안에 문제가 될 정도는 아닙니다."
 
         if metric_key == "flood_event_count":
             if is_zero or low:
                 return "침수 피해가 드문 편입니다."
             if high:
                 return "침수 피해에 주의가 필요합니다."
-            return "침수 피해는 다른 지역과 비슷한 편입니다."
+            return "침수 피해는 거의 없습니다."
 
         if metric_key == "noise_construction_site_count":
             if is_zero or low:
@@ -588,7 +620,7 @@ class GeminiSummaryService:
                 return "소음과 관련된 불편이 자주 나타나는 편입니다."
             if low:
                 return "소음과 관련된 불편이 적은 편입니다."
-            return "소음과 관련된 불편은 평범한 수준입니다."
+            return "소음과 관련된 사소한 불편이 있을 수 있습니다."
 
         facility_phrases = {
             "restaurant_count": "식당",
@@ -602,14 +634,17 @@ class GeminiSummaryService:
                 return f"{facility}이 잘 갖춰진 편입니다."
             if low:
                 return f"{facility}이 다소 부족한 편입니다."
-            return f"{facility}은 평범한 수준입니다."
+            return (
+                f"{facility}이 많지는 않지만 생활에서 불편을 만들지 않는 "
+                "정도입니다."
+            )
 
         if metric_key == "commute_bus_passenger_density":
             if high:
-                return "출퇴근 시간대 버스 이용이 활발한 편입니다."
+                return "출퇴근 시간대 버스 이용객이 많은 편입니다."
             if low:
-                return "출퇴근 시간대 버스 이용이 비교적 적은 편입니다."
-            return "출퇴근 시간대 버스 이용은 평범한 수준입니다."
+                return "출퇴근 시간대 버스 이용객이 비교적 적은 편입니다."
+            return "출퇴근 시간대 버스 이용객이 타 동에 비해 적당합니다."
 
         if metric_key == "subway_accessibility_score":
             if high:
@@ -986,6 +1021,8 @@ class GeminiSummaryService:
             "입니다" in summary and not summary.endswith("입니다.")
         ):
             violations.append("종결어미 '입니다'를 중간 절에 사용")
+        if "이며 같이 " in summary:
+            violations.append("부자연스러운 연결어 '같이' 사용")
         for region_name in required_region_names or []:
             if region_name not in summary:
                 violations.append(f"지역 이름 '{region_name}' 누락")
@@ -1004,11 +1041,200 @@ class GeminiSummaryService:
         return violations
 
     @classmethod
-    def repair_summary_grammar(cls, summary: str) -> str:
+    def repair_summary_grammar(
+        cls,
+        summary: str,
+        metric_phrases: list[str] | None = None,
+    ) -> str:
         repaired = summary
         for malformed, replacement in cls.GRAMMAR_REPLACEMENTS:
             repaired = repaired.replace(malformed, replacement)
+        repaired = repaired.replace("이며 같이 ", "이며 ")
+
+        predicate_subjects: dict[str, list[tuple[str, str]]] = {}
+        for phrase in metric_phrases or []:
+            match = re.fullmatch(
+                r"(?P<subject>.+?)(?P<particle>은|는|이|가) "
+                r"(?P<predicate>.+)입니다\.",
+                phrase.strip(),
+            )
+            if match is None:
+                continue
+            predicate_subjects.setdefault(match.group("predicate"), []).append(
+                (match.group("subject"), match.group("particle"))
+            )
+
+        for predicate, subjects in predicate_subjects.items():
+            if len(subjects) < 2:
+                continue
+            occurrences = []
+            for subject, particle in subjects:
+                targets = (
+                    f"{subject}{particle} {predicate}",
+                    f"{subject}도 {predicate}",
+                )
+                matched = next(
+                    (target for target in targets if target in repaired),
+                    None,
+                )
+                if matched is not None:
+                    occurrences.append(
+                        (repaired.find(matched), matched, subject, particle)
+                    )
+            occurrences.sort()
+            if len(occurrences) < 2:
+                continue
+            pattern = re.escape(occurrences[0][1])
+            for _, target, _, _ in occurrences[1:]:
+                pattern += rf"(?:이며|이고),?\s+{re.escape(target)}"
+            if re.search(pattern, repaired) is None:
+                continue
+            subject_names = [item[2] for item in occurrences]
+            last_particle = occurrences[-1][3]
+            if len(subject_names) == 2:
+                joined_subjects = (
+                    f"{subject_names[0]}{cls._subject_conjunction(subject_names[0])} "
+                    f"{subject_names[1]}{last_particle}"
+                )
+            else:
+                joined_subjects = (
+                    ", ".join(subject_names[:-2])
+                    + (", " if len(subject_names) > 2 else "")
+                    + f"{subject_names[-2]}"
+                    + cls._subject_conjunction(subject_names[-2])
+                    + f" {subject_names[-1]}{last_particle}"
+                )
+            repaired = re.sub(
+                pattern,
+                f"{joined_subjects} {predicate}",
+                repaired,
+                count=1,
+            )
         return repaired
+
+    @staticmethod
+    def _subject_conjunction(subject: str) -> str:
+        last_character = subject.rstrip()[-1]
+        if "가" <= last_character <= "힣":
+            has_final_consonant = (ord(last_character) - ord("가")) % 28 != 0
+            return "과" if has_final_consonant else "와"
+        return "와"
+
+    @classmethod
+    def compose_demographics_summary(cls, metric_phrases: list[str]) -> str:
+        selected = metric_phrases[: cls.MAX_SUMMARY_METRICS]
+        if not selected:
+            return cls.BALANCED_DEMOGRAPHICS_SUMMARY
+        if len(selected) == 1:
+            return selected[0]
+        first = selected[0]
+        if not first.endswith("입니다."):
+            raise ValueError("인구 특성 문장 형식이 올바르지 않습니다.")
+        combined = f"{first.removesuffix('입니다.')}이며 {selected[1]}"
+        return cls.repair_summary_grammar(
+            combined,
+            metric_phrases=selected,
+        )
+
+    @classmethod
+    def compose_category_summary(
+        cls,
+        category_key: str,
+        metrics: list[dict],
+    ) -> str:
+        if not metrics:
+            raise ValueError("카테고리 요약 metric이 최소 1개 필요합니다.")
+        metric_order = {
+            "noise": (
+                "noise_construction_site_count",
+                "noise_complaint_count",
+            ),
+            "safety": ("flood_event_count", "cctv_count"),
+            "convenience": (
+                "convenience_facility_count",
+                "medical_facility_count",
+                "education_leisure_facility_count",
+                "restaurant_count",
+            ),
+            "traffic": (
+                "commute_bus_passenger_density",
+                "subway_accessibility_score",
+            ),
+        }.get(category_key)
+        if metric_order is None:
+            raise ValueError(f"지원하지 않는 카테고리입니다: {category_key}")
+        order = {metric_key: index for index, metric_key in enumerate(metric_order)}
+        selected = sorted(
+            metrics[: cls.MAX_SUMMARY_METRICS],
+            key=lambda metric: order.get(metric["metric_key"], len(order)),
+        )
+        if (
+            category_key == "safety"
+            and len(selected) == 2
+            and all(metric["level"] == "average" for metric in selected)
+        ):
+            return (
+                "침수 피해는 거의 없습니다, CCTV가 많지는 않지만 "
+                "치안에 문제가 될 정도는 아닙니다."
+            )
+        phrases = [metric["phrase"] for metric in selected]
+        if len(phrases) == 1:
+            return phrases[0]
+        combined = f"{cls._as_connected_clause(phrases[0])} {phrases[1]}"
+        return cls.repair_summary_grammar(
+            combined,
+            metric_phrases=phrases,
+        )
+
+    @staticmethod
+    def _as_connected_clause(phrase: str) -> str:
+        endings = (
+            ("아닙니다.", "아니며"),
+            ("있습니다.", "있으며"),
+            ("없습니다.", "없으며"),
+            ("필요합니다.", "필요하며"),
+            ("합니다.", "하며"),
+            ("입니다.", "이며"),
+        )
+        for ending, replacement in endings:
+            if phrase.endswith(ending):
+                return phrase.removesuffix(ending) + replacement
+        raise ValueError("카테고리 기본 문장의 종결 형식이 올바르지 않습니다.")
+
+    @classmethod
+    def _select_demographics_metrics(
+        cls,
+        candidates: list[tuple[Decimal, dict]],
+    ) -> list[dict]:
+        age_metrics = [
+            metric
+            for _, metric in candidates
+            if metric["metric_key"] in cls.AGE_METRIC_KEYS
+        ]
+        if not age_metrics or all(
+            metric["level"] == "average" for metric in age_metrics
+        ):
+            return []
+        highest = max(age_metrics, key=lambda metric: metric["display_value"])
+        lowest = min(age_metrics, key=lambda metric: metric["display_value"])
+        if highest["metric_key"] == lowest["metric_key"]:
+            return []
+
+        high_summary_metric = dict(highest)
+        high_summary_metric["level"] = "high"
+        high_summary_metric["phrase"] = cls._metric_phrase(
+            metric_key=highest["metric_key"],
+            level="high",
+            is_zero=highest["is_zero"],
+        )
+        low_summary_metric = dict(lowest)
+        low_summary_metric["level"] = "low"
+        low_summary_metric["phrase"] = cls._metric_phrase(
+            metric_key=lowest["metric_key"],
+            level="low",
+            is_zero=lowest["is_zero"],
+        )
+        return [high_summary_metric, low_summary_metric]
 
     @staticmethod
     def _comparison_mentioned_metrics(

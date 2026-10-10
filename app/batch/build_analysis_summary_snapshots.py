@@ -129,13 +129,80 @@ def repair_snapshot_grammar(db: Session, snapshot_version: str) -> int:
         )
         .all()
     )
+    generator = GeminiSummaryService()
     repaired_count = 0
     for row in rows:
         summaries = deepcopy(row.summaries_json)
-        changed = False
-        for item in summaries.values():
+        changed = (
+            row.rag_version != settings.SUMMARY_RAG_VERSION
+            or row.prompt_version != settings.SUMMARY_PROMPT_VERSION
+        )
+        region_payload = generator._build_payload(
+            db=db,
+            region_codes=[row.region_code],
+        )["regions"][0]
+        for category_key, item in summaries.items():
+            if category_key == "demographics":
+                metric_states = AnalysisSummarySnapshotBuilder._metric_states(
+                    region_payload,
+                    category_key,
+                )
+                state = (
+                    metric_states[0]
+                    if metric_states
+                    else {
+                        "level": "average",
+                        "comparison_percentile": 50.0,
+                    }
+                )
+                updated = {
+                    "summary": GeminiSummaryService.compose_demographics_summary(
+                        [metric["phrase"] for metric in metric_states]
+                    ),
+                    "level": state["level"],
+                    "comparison_percentile": state["comparison_percentile"],
+                    "sentence_key": f"demographics_{state['level']}",
+                    "metric_states": metric_states,
+                    "mentioned_metrics": [
+                        metric["metric_key"] for metric in metric_states
+                    ],
+                }
+                if any(item.get(key) != value for key, value in updated.items()):
+                    item.update(updated)
+                    changed = True
+            else:
+                metric_states = AnalysisSummarySnapshotBuilder._metric_states(
+                    region_payload,
+                    category_key,
+                )
+                metrics_by_key = {
+                    metric["metric_key"]: metric
+                    for metric in region_payload["metrics"]
+                    if metric["category_key"] == category_key
+                }
+                selected_metrics = [
+                    metrics_by_key[metric_key]
+                    for metric_key in item.get("mentioned_metrics", [])
+                    if metric_key in metrics_by_key
+                ]
+                updated = {
+                    "summary": GeminiSummaryService.compose_category_summary(
+                        category_key,
+                        selected_metrics,
+                    ),
+                    "metric_states": metric_states,
+                }
+                if any(item.get(key) != value for key, value in updated.items()):
+                    item.update(updated)
+                    changed = True
             summary = item.get("summary", "")
-            repaired = GeminiSummaryService.repair_summary_grammar(summary)
+            repaired = GeminiSummaryService.repair_summary_grammar(
+                summary,
+                metric_phrases=[
+                    state.get("phrase", "")
+                    for state in item.get("metric_states", [])
+                ],
+            )
             if repaired != summary:
                 item["summary"] = repaired
                 changed = True

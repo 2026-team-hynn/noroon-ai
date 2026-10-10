@@ -46,12 +46,12 @@ class Settings(BaseSettings):
     SUBWAY_SNAPSHOT_PATH: str = ""
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-flash-lite-latest"
+    GEMINI_MODEL: str = "gemini-3.6-flash"
     GEMINI_FILE_SEARCH_STORE_NAME: str = ""
     GEMINI_TIMEOUT_SECONDS: int = 90
-    SUMMARY_SNAPSHOT_VERSION: str = "2026.10-summary-v2"
+    SUMMARY_SNAPSHOT_VERSION: str = "2026.10-summary-v10"
     SUMMARY_RAG_VERSION: str = "rag-v2"
-    SUMMARY_PROMPT_VERSION: str = "single-summary-v2"
+    SUMMARY_PROMPT_VERSION: str = "single-summary-v9"
 
     model_config = SettingsConfigDict(
         env_file=".env",

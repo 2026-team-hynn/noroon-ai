@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from app.services.gemini_summary_service import (
@@ -303,6 +305,232 @@ def test_summary_grammar_repair_preserves_meaning(
 
     assert repaired == expected
     assert GeminiSummaryService._summary_violations(repaired) == []
+
+
+def test_summary_grammar_repair_combines_repeated_qualitative_level() -> None:
+    summary = (
+        "출퇴근 시간대 버스 이용은 평범한 수준입니다와 같이 "
+        "지하철 접근성은 평범한 수준입니다."
+    )
+
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        summary,
+        metric_phrases=[
+            "출퇴근 시간대 버스 이용은 평범한 수준입니다.",
+            "지하철 접근성은 평범한 수준입니다.",
+        ],
+    )
+
+    assert repaired == (
+        "출퇴근 시간대 버스 이용과 지하철 접근성은 평범한 수준입니다."
+    )
+    assert GeminiSummaryService._summary_violations(repaired) == []
+
+
+def test_summary_grammar_repair_combines_repeated_level_after_comma() -> None:
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        "생활 편의시설이 다소 부족한 편이며, "
+        "식당도 다소 부족한 편입니다.",
+        metric_phrases=[
+            "생활 편의시설이 다소 부족한 편입니다.",
+            "식당이 다소 부족한 편입니다.",
+        ],
+    )
+
+    assert repaired == "생활 편의시설과 식당이 다소 부족한 편입니다."
+
+
+def test_summary_grammar_repair_combines_three_repeated_levels() -> None:
+    summary = (
+        "80대 이상 거주자는 평범한 수준입니다와 "
+        "20·30대 거주자는 평범한 수준입니다 및 "
+        "외국인 거주자는 평범한 수준입니다."
+    )
+
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        summary,
+        metric_phrases=[
+            "80대 이상 거주자는 평범한 수준입니다.",
+            "20·30대 거주자는 평범한 수준입니다.",
+            "외국인 거주자는 평범한 수준입니다.",
+        ],
+    )
+
+    assert repaired == (
+        "80대 이상 거주자, 20·30대 거주자와 "
+        "외국인 거주자는 평범한 수준입니다."
+    )
+
+
+def test_demographics_summary_uses_at_most_two_features() -> None:
+    summary = GeminiSummaryService.compose_demographics_summary(
+        [
+            "80대 이상이 적게 거주하는 편입니다.",
+            "20세 미만이 적게 거주하는 편입니다.",
+            "60·70대가 적게 거주하는 편입니다.",
+        ]
+    )
+
+    assert summary == (
+        "80대 이상과 20세 미만이 적게 거주하는 편입니다."
+    )
+    assert "60·70대" not in summary
+
+
+def test_demographics_selects_one_high_and_one_low_age_group() -> None:
+    candidates = [
+        (
+            Decimal("4"),
+            {
+                "metric_key": "population_age_20_39_ratio",
+                "level": "very_high",
+                "display_value": 42.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("12"),
+            {
+                "metric_key": "population_foreign_ratio",
+                "level": "high",
+                "display_value": 60.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("91"),
+            {
+                "metric_key": "population_age_80_plus_ratio",
+                "level": "very_low",
+                "display_value": 5.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("50"),
+            {
+                "metric_key": "population_age_40_59_ratio",
+                "level": "average",
+                "display_value": 30.0,
+                "is_zero": False,
+            },
+        ),
+    ]
+
+    selected = GeminiSummaryService._select_demographics_metrics(candidates)
+
+    assert [item["metric_key"] for item in selected] == [
+        "population_age_20_39_ratio",
+        "population_age_80_plus_ratio",
+    ]
+    assert [item["level"] for item in selected] == ["high", "low"]
+
+
+def test_demographics_uses_balanced_sentence_when_all_ages_are_average() -> None:
+    candidates = [
+        (
+            Decimal("50"),
+            {
+                "metric_key": "population_age_20_39_ratio",
+                "level": "average",
+                "display_value": 30.0,
+                "is_zero": False,
+            },
+        )
+    ]
+
+    selected = GeminiSummaryService._select_demographics_metrics(candidates)
+
+    assert selected == []
+    assert GeminiSummaryService.compose_demographics_summary([]) == (
+        "특정 연령대가 두드러지지 않고 조화롭습니다."
+    )
+
+
+@pytest.mark.parametrize(
+    ("metric_key", "expected"),
+    [
+        (
+            "noise_complaint_count",
+            "소음과 관련된 사소한 불편이 있을 수 있습니다.",
+        ),
+        (
+            "cctv_count",
+            "CCTV가 많지는 않지만 치안에 문제가 될 정도는 아닙니다.",
+        ),
+        ("flood_event_count", "침수 피해는 거의 없습니다."),
+        (
+            "convenience_facility_count",
+            "생활 편의시설이 많지는 않지만 생활에서 불편을 만들지 않는 "
+            "정도입니다.",
+        ),
+        (
+            "commute_bus_passenger_density",
+            "출퇴근 시간대 버스 이용객이 타 동에 비해 적당합니다.",
+        ),
+    ],
+)
+def test_average_metric_uses_category_specific_language(
+    metric_key: str,
+    expected: str,
+) -> None:
+    assert GeminiSummaryService._metric_phrase(
+        metric_key,
+        "average",
+        False,
+    ) == expected
+
+
+def test_safety_average_summary_uses_requested_sentence() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "safety",
+        [
+            {
+                "metric_key": "cctv_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "cctv_count", "average", False
+                ),
+            },
+            {
+                "metric_key": "flood_event_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "flood_event_count", "average", False
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "침수 피해는 거의 없습니다, CCTV가 많지는 않지만 "
+        "치안에 문제가 될 정도는 아닙니다."
+    )
+
+
+def test_traffic_summary_uses_bus_passenger_keyword() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "traffic",
+        [
+            {
+                "metric_key": "subway_accessibility_score",
+                "level": "average",
+                "phrase": "지하철 접근성은 평범한 수준입니다.",
+            },
+            {
+                "metric_key": "commute_bus_passenger_density",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "commute_bus_passenger_density", "average", False
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "출퇴근 시간대 버스 이용객이 타 동에 비해 적당하며 "
+        "지하철 접근성은 평범한 수준입니다."
+    )
 
 
 def test_comparison_summary_requires_selected_difference_sentence() -> None:
