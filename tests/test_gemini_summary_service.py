@@ -250,6 +250,61 @@ def test_category_summary_accepts_one_sentence_with_all_metric_subjects() -> Non
     assert violations == []
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "20세 미만 거주자는 평범한 수준입니다고 40·50대도 평범한 수준입니다.",
+        "20·30대 거주자는 비슷한 편입니다와 80대 이상도 비슷한 편입니다.",
+        "버스 이용은 평범한 수준입니다, 지하철 접근성도 평범한 수준입니다.",
+    ],
+)
+def test_summary_language_rejects_sentence_ending_in_middle_clause(
+    summary: str,
+) -> None:
+    violations = GeminiSummaryService._summary_violations(summary)
+
+    assert "종결어미 '입니다'를 중간 절에 사용" in violations
+
+
+@pytest.mark.parametrize(
+    ("summary", "expected"),
+    [
+        (
+            "20세 미만은 평범한 수준입니다고 40·50대도 평범한 수준입니다.",
+            "20세 미만은 평범한 수준이며 40·50대도 평범한 수준입니다.",
+        ),
+        (
+            "20·30대는 비슷한 편입니다와 80대 이상도 비슷한 편입니다.",
+            "20·30대는 비슷한 편이며 80대 이상도 비슷한 편입니다.",
+        ),
+        (
+            "버스 이용은 평범한 수준입니다, 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이며 지하철 접근성도 평범한 수준입니다.",
+        ),
+        (
+            "CCTV가 잘 갖춰진 편입니다만 침수 피해에 주의가 필요합니다.",
+            "CCTV가 잘 갖춰진 편이지만 침수 피해에 주의가 필요합니다.",
+        ),
+        (
+            "버스 이용은 평범한 수준입니다 및 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이며 지하철 접근성도 평범한 수준입니다.",
+        ),
+        (
+            "생활 편의시설은 평범한 수준입니다과 의료시설도 평범한 수준입니다.",
+            "생활 편의시설은 평범한 수준이며 의료시설도 평범한 수준입니다.",
+        ),
+    ],
+)
+def test_summary_grammar_repair_preserves_meaning(
+    summary: str,
+    expected: str,
+) -> None:
+    repaired = GeminiSummaryService.repair_summary_grammar(summary)
+
+    assert repaired == expected
+    assert GeminiSummaryService._summary_violations(repaired) == []
+
+
 def test_comparison_summary_requires_selected_difference_sentence() -> None:
     required = "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요합니다."
 

@@ -82,6 +82,20 @@ class GeminiSummaryService:
         "population_domestic_ratio": ("내국인",),
         "population_foreign_ratio": ("외국인",),
     }
+    GRAMMAR_REPLACEMENTS = (
+        ("입니다만, ", "이지만 "),
+        ("입니다만 ", "이지만 "),
+        ("입니다, 그리고 ", "이며 "),
+        ("입니다,그리고 ", "이며 "),
+        ("입니다 및 ", "이며 "),
+        ("입니다 이며 ", "이며 "),
+        ("입니다이며 ", "이며 "),
+        ("입니다과 ", "이며 "),
+        ("입니다고 ", "이며 "),
+        ("입니다와 ", "이며 "),
+        ("입니다, ", "이며 "),
+        ("입니다 ", "이며 "),
+    )
 
     @staticmethod
     def _generate_structured(prompt: str, response_model: type[BaseModel]) -> BaseModel:
@@ -282,6 +296,9 @@ class GeminiSummaryService:
                 "카테고리마다 반드시 한 문장만 작성한다. "
                 "각 phrase의 대상(CCTV, 침수 피해, 버스, 지하철, 시설, 연령대 등)을 "
                 "생략하지 않고 모든 입력 phrase의 의미를 포함한다. "
+                "중간 절은 '이며', '이고', '지만' 같은 연결어미로 이어 쓰고, "
+                "'입니다'는 문장 마지막에만 한 번 사용한다. "
+                "'입니다고', '입니다와', '입니다,' 같은 표현은 사용하지 않는다. "
                 "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
                 f"input={json.dumps(category_input, ensure_ascii=False)}"
@@ -965,6 +982,10 @@ class GeminiSummaryService:
             for term in cls.FORBIDDEN_SUMMARY_TERMS
             if term in summary
         ]
+        if summary.count("입니다") > 1 or (
+            "입니다" in summary and not summary.endswith("입니다.")
+        ):
+            violations.append("종결어미 '입니다'를 중간 절에 사용")
         for region_name in required_region_names or []:
             if region_name not in summary:
                 violations.append(f"지역 이름 '{region_name}' 누락")
@@ -981,6 +1002,13 @@ class GeminiSummaryService:
         if required_summary is not None and summary.strip() != required_summary:
             violations.append("지정되지 않은 비교 문장 추가 또는 문장 순서 변경")
         return violations
+
+    @classmethod
+    def repair_summary_grammar(cls, summary: str) -> str:
+        repaired = summary
+        for malformed, replacement in cls.GRAMMAR_REPLACEMENTS:
+            repaired = repaired.replace(malformed, replacement)
+        return repaired
 
     @staticmethod
     def _comparison_mentioned_metrics(

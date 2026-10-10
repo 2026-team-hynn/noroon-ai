@@ -1,6 +1,9 @@
 import argparse
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
+
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -17,6 +20,7 @@ from app.services.analysis_summary_snapshot_service import (
     AnalysisSummarySnapshotBuilder,
     AnalysisSummarySnapshotService,
 )
+from app.services.gemini_summary_service import GeminiSummaryService
 
 
 def parse_args() -> argparse.Namespace:
@@ -34,6 +38,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--region-code", default=None)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--missing-only", action="store_true")
+    parser.add_argument("--invalid-only", action="store_true")
+    parser.add_argument("--copy-from-version", default=None)
+    parser.add_argument("--repair-grammar", action="store_true")
     parser.add_argument("--activate", action="store_true")
     return parser.parse_args()
 
@@ -60,23 +67,112 @@ def build_one(
         db.close()
 
 
+def copy_missing_snapshots(
+    db: Session,
+    source_version: str,
+    target_version: str,
+    region_codes: list[str],
+) -> int:
+    if source_version == target_version:
+        raise ValueError("복제 원본과 대상 snapshot 버전은 달라야 합니다.")
+    source_rows = (
+        db.query(RegionAnalysisSummarySnapshot)
+        .filter(
+            RegionAnalysisSummarySnapshot.snapshot_version == source_version,
+            RegionAnalysisSummarySnapshot.status == "active",
+            RegionAnalysisSummarySnapshot.region_code.in_(region_codes),
+        )
+        .all()
+    )
+    if len(source_rows) != len(region_codes):
+        raise ValueError("복제할 활성 snapshot이 일부 지역에 없습니다.")
+    existing_codes = {
+        code
+        for (code,) in db.query(RegionAnalysisSummarySnapshot.region_code)
+        .filter(
+            RegionAnalysisSummarySnapshot.snapshot_version == target_version,
+            RegionAnalysisSummarySnapshot.region_code.in_(region_codes),
+        )
+        .all()
+    }
+    repository = AnalysisSummarySnapshotRepository()
+    copied = 0
+    for source in source_rows:
+        if source.region_code in existing_codes:
+            continue
+        repository.replace_snapshot(
+            db,
+            {
+                "region_code": source.region_code,
+                "snapshot_version": target_version,
+                "calculation_version": source.calculation_version,
+                "feature_version": source.feature_version,
+                "rag_version": source.rag_version,
+                "prompt_version": source.prompt_version,
+                "model_name": source.model_name,
+                "summaries_json": deepcopy(source.summaries_json),
+                "content_hash": source.content_hash,
+                "data_warning": source.data_warning,
+                "status": "building",
+            },
+        )
+        copied += 1
+    db.commit()
+    return copied
+
+
+def repair_snapshot_grammar(db: Session, snapshot_version: str) -> int:
+    rows = (
+        db.query(RegionAnalysisSummarySnapshot)
+        .filter(
+            RegionAnalysisSummarySnapshot.snapshot_version == snapshot_version
+        )
+        .all()
+    )
+    repaired_count = 0
+    for row in rows:
+        summaries = deepcopy(row.summaries_json)
+        changed = False
+        for item in summaries.values():
+            summary = item.get("summary", "")
+            repaired = GeminiSummaryService.repair_summary_grammar(summary)
+            if repaired != summary:
+                item["summary"] = repaired
+                changed = True
+        if changed:
+            row.summaries_json = summaries
+            row.rag_version = settings.SUMMARY_RAG_VERSION
+            row.prompt_version = settings.SUMMARY_PROMPT_VERSION
+            row.status = "building"
+            repaired_count += 1
+    db.commit()
+    return repaired_count
+
+
 def run(
     snapshot_version: str,
     calculation_version: str,
     region_code: str | None = None,
     workers: int = 1,
     missing_only: bool = False,
+    invalid_only: bool = False,
+    copy_from_version: str | None = None,
+    repair_grammar: bool = False,
     activate: bool = False,
 ) -> dict:
     if region_code is not None and activate:
         raise ValueError("단일 지역 생성에서는 snapshot 버전을 활성화할 수 없습니다.")
     if workers < 1:
         raise ValueError("workers는 1 이상이어야 합니다.")
+    if missing_only and invalid_only:
+        raise ValueError("missing-only와 invalid-only는 함께 사용할 수 없습니다.")
 
     db = SessionLocal()
     repository = AnalysisSummarySnapshotRepository()
     service = AnalysisSummarySnapshotService()
     generated = 0
+    copied = 0
+    repaired = 0
     failures: list[dict[str, str]] = []
 
     try:
@@ -111,6 +207,15 @@ def run(
             raise ValueError("snapshot을 생성할 법정동을 찾을 수 없습니다.")
         expected_count = len(all_region_codes)
         region_codes = all_region_codes
+        if copy_from_version is not None:
+            copied = copy_missing_snapshots(
+                db=db,
+                source_version=copy_from_version,
+                target_version=snapshot_version,
+                region_codes=all_region_codes,
+            )
+        if repair_grammar:
+            repaired = repair_snapshot_grammar(db, snapshot_version)
         if missing_only:
             existing_codes = {
                 code
@@ -126,6 +231,24 @@ def run(
             }
             region_codes = [
                 code for code in all_region_codes if code not in existing_codes
+            ]
+        elif invalid_only:
+            target_rows = (
+                db.query(RegionAnalysisSummarySnapshot)
+                .filter(
+                    RegionAnalysisSummarySnapshot.snapshot_version
+                    == snapshot_version,
+                    RegionAnalysisSummarySnapshot.region_code.in_(all_region_codes),
+                )
+                .all()
+            )
+            invalid_codes = {
+                row.region_code
+                for row in target_rows
+                if service.validate_snapshot(row)
+            }
+            region_codes = [
+                code for code in all_region_codes if code in invalid_codes
             ]
 
         db.close()
@@ -187,6 +310,8 @@ def run(
             "snapshot_version": snapshot_version,
             "expected": expected_count,
             "attempted": len(region_codes),
+            "copied": copied,
+            "repaired": repaired,
             "generated": generated,
             "stored": len(rows),
             "failures": failures,
@@ -206,6 +331,9 @@ def main() -> None:
             region_code=args.region_code,
             workers=args.workers,
             missing_only=args.missing_only,
+            invalid_only=args.invalid_only,
+            copy_from_version=args.copy_from_version,
+            repair_grammar=args.repair_grammar,
             activate=args.activate,
         )
     )
