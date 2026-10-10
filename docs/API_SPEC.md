@@ -166,11 +166,11 @@ Content-Type: application/json
 
 ---
 
-## 4. Gemini AI 지역 비교 요약
+## 4. Snapshot 기반 지역 비교 요약
 
 ### `POST /api/v1/regions/comparison-summary`
 
-동 2~3개의 비교 요약을 생성합니다. 기존 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
+미리 생성된 법정동별 분석 요약 snapshot 2~3개에 서버 비교 규칙을 적용합니다. 실시간 Gemini 호출과 주거비 비교는 사용하지 않습니다. 기존 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -190,15 +190,13 @@ Content-Type: application/json
 ### Body
 ```json
 {
-  "region_codes": ["1111010100", "1111010200"],
-  "contract_type": "jeonse"
+  "region_codes": ["1111010100", "1111010200"]
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | region_codes | string[] | Y | 비교할 법정동 코드 2~3개 |
-| contract_type | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
 
 ---
 
@@ -209,8 +207,8 @@ Content-Type: application/json
 {
   "summary_type": "comparison",
   "region_codes": ["1111010100", "1111010200"],
-  "contract_type": "jeonse",
-  "summary": "청운동과 신교동은 안전 측면에서 비슷한 편입니다.",
+  "snapshot_version": "2026.10-summary-v1",
+  "summary": "청운동은 신교동에 비해 안전 측면에서 상대적으로 양호한 편입니다.",
   "mentioned_metrics": ["cctv_count", "medical_facility_count"],
   "data_warning": false
 }
@@ -220,8 +218,8 @@ Content-Type: application/json
 | --- | --- | --- |
 | summary_type | string | 항상 `comparison` |
 | region_codes | string[] | 비교한 법정동 코드 |
-| contract_type | string | 비교에 적용한 계약 유형 |
-| summary | string | Gemini가 생성한 요약 문장 |
+| snapshot_version | string | 비교에 사용한 단일 요약 snapshot 버전 |
+| summary | string | snapshot의 문장·등급·백분위에 서버 규칙을 적용한 비교 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
 
@@ -249,14 +247,12 @@ Content-Type: application/json
 }
 ```
 
-#### 502 Bad Gateway
+#### 503 Service Unavailable
 ```json
 {
-  "detail": "Gemini summary generation failed"
+  "detail": "일부 지역의 활성 분석 요약 snapshot이 없습니다."
 }
 ```
-
-Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 사용됩니다.
 
 ---
 
@@ -264,7 +260,7 @@ Gemini 호출 실패, 응답 형식 오류, 파일 검색 스토어 오류에 �
 
 ### `POST /api/v1/regions/{region_code}/analysis-summaries`
 
-동 1개의 소음·안전·생활편의·교통·주거비·인구 요약을 카테고리 키별 객체로 반환합니다. `traffic`은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
+동 1개의 소음·안전·생활편의·교통·인구 요약을 활성 snapshot에서 조회해 카테고리 키별 객체로 반환합니다. 실시간 Gemini 호출과 주거비 문장 생성은 사용하지 않습니다. `traffic`은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
 
 ## Request
 
@@ -284,15 +280,13 @@ Content-Type: application/json
 ### Body
 ```json
 {
-  "categories": ["noise", "safety", "convenience", "traffic", "housing", "demographics"],
-  "contract_type": "monthly"
+  "categories": ["noise", "safety", "convenience", "traffic", "demographics"]
 }
 ```
 
 | 이름 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 6개 반환 |
-| `contract_type` | string | Y | `jeonse`(전세금) 또는 `monthly`(월세액) |
+| `categories` | string[] | N | 필요한 카테고리. 생략 시 전체 5개 반환 |
 
 ---
 
@@ -303,8 +297,8 @@ Content-Type: application/json
 {
   "region_code": "1111010200",
   "region_name": "신교동",
-  "contract_type": "monthly",
-  "data_version": "2026.08-percentile-v3",
+  "snapshot_version": "2026.10-summary-v1",
+  "data_version": "2026.10-percentile-v3",
   "summaries": {
     "traffic": {
       "summary": "출퇴근 시간대 버스 이용이 활발하고 지하철 접근성이 좋은 편입니다.",
@@ -319,7 +313,7 @@ Content-Type: application/json
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `summaries` | object | 카테고리 키로 바로 접근할 수 있는 요약 객체 |
-| `contract_type` | string | 주거비 요약에 적용한 계약 유형 |
+| `snapshot_version` | string | 응답에 사용한 단일 요약 snapshot 버전 |
 | `summaries.{category}.summary` | string | 카테고리 요약 문장 |
 | `summaries.{category}.mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
 | `summaries.{category}.data_warning` | boolean | 해당 카테고리 데이터 주의 여부 |
@@ -334,9 +328,9 @@ Content-Type: application/json
 {"detail":"같은 카테고리를 중복 선택할 수 없습니다."}
 ```
 
-#### 502 Bad Gateway
+#### 503 Service Unavailable
 ```json
-{"detail":"Gemini 카테고리 요약 생성에 실패했습니다."}
+{"detail":"활성화된 지역 분석 요약 snapshot이 없습니다."}
 ```
 
 ---

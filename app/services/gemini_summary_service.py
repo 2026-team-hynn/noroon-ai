@@ -61,7 +61,6 @@ class GeminiSummaryService:
         "safety",
         "convenience",
         "traffic",
-        "housing",
         "demographics",
     )
 
@@ -200,7 +199,6 @@ class GeminiSummaryService:
         db: Session,
         region_code: str,
         categories: list[str] | None = None,
-        contract_type: str | None = None,
     ) -> dict:
         selected_categories = categories or list(self.DEFAULT_CATEGORY_KEYS)
         if not selected_categories:
@@ -210,16 +208,9 @@ class GeminiSummaryService:
         invalid = set(selected_categories) - set(self.DEFAULT_CATEGORY_KEYS)
         if invalid:
             raise ValueError("지원하지 않는 카테고리입니다.")
-        if "housing" in selected_categories and contract_type not in {
-            "jeonse",
-            "monthly",
-        }:
-            raise ValueError("주거비 요약에는 contract_type이 필요합니다.")
-
         payload = self._build_payload(
             db=db,
             region_codes=[region_code],
-            contract_type=contract_type,
         )
         region_payload = payload["regions"][0]
         summaries_by_category: dict[str, GeminiCategorySummaryItem] = {}
@@ -334,7 +325,6 @@ class GeminiSummaryService:
         return {
             "region_code": region_payload["region_code"],
             "region_name": region_payload["region_name"],
-            "contract_type": contract_type,
             "data_version": payload["calculation_version"],
             "summaries": summaries,
             "data_warning": any(item["data_warning"] for item in summaries.values()),
@@ -391,15 +381,7 @@ class GeminiSummaryService:
             if definition is None:
                 continue
             if definition.category_key == "housing":
-                housing_metric_key = (
-                    "housing_jeonse_deposit"
-                    if contract_type == "jeonse"
-                    else "housing_monthly_rent"
-                    if contract_type == "monthly"
-                    else None
-                )
-                if row.metric_key != housing_metric_key:
-                    continue
+                continue
             metric = {
                 "category_key": definition.category_key,
                 "metric_key": row.metric_key,
@@ -561,20 +543,6 @@ class GeminiSummaryService:
             if low:
                 return "지하철 이용이 다소 제한적인 지역입니다."
             return "지하철 접근성은 평범한 수준입니다."
-
-        if metric_key == "housing_jeonse_deposit":
-            if high:
-                return "전세금 부담이 큰 편입니다."
-            if low:
-                return "전세금 부담이 적은 편입니다."
-            return "전세금 부담은 평범한 수준입니다."
-
-        if metric_key == "housing_monthly_rent":
-            if high:
-                return "월세 부담이 큰 편입니다."
-            if low:
-                return "월세 부담이 적은 편입니다."
-            return "월세 부담은 평범한 수준입니다."
 
         population_phrases = {
             "population_age_under_20_ratio": ("20세 미만이", "20세 미만"),
@@ -968,8 +936,6 @@ class GeminiSummaryService:
             "소음": "noise",
             "버스 이용": "traffic",
             "지하철": "traffic",
-            "전세금": "housing",
-            "월세": "housing",
             "거주": "population",
         }
         categories = {

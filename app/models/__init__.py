@@ -12,6 +12,9 @@ from app.models.region_metric_percentile_snapshot import (
 from app.models.region_category_percentile_snapshot import (
     RegionCategoryPercentileSnapshot,
 )
+from app.models.region_analysis_summary_snapshot import (
+    RegionAnalysisSummarySnapshot,
+)
 
 __all__ = [
     "DatasetCatalog",
@@ -24,4 +27,5 @@ __all__ = [
     "RegionScoreSnapshot",
     "RegionMetricPercentileSnapshot",
     "RegionCategoryPercentileSnapshot",
+    "RegionAnalysisSummarySnapshot",
 ]

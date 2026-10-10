@@ -4,6 +4,9 @@ from app.services.gemini_summary_service import (
     GeminiSummaryError,
     GeminiSummaryService,
 )
+from app.services.analysis_summary_snapshot_service import (
+    AnalysisSummarySnapshotService,
+)
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -39,11 +42,12 @@ def test_category_summary_endpoint_supports_selected_categories(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build_category_summaries",
-        lambda self, db, region_code, categories, contract_type=None: {
+        AnalysisSummarySnapshotService,
+        "get_region_summaries",
+        lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "테스트동",
+            "snapshot_version": "2026.10-summary-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "traffic": {
@@ -71,12 +75,12 @@ def test_analysis_summary_endpoint_uses_region_path_and_category_map(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build_category_summaries",
-        lambda self, db, region_code, categories, contract_type=None: {
+        AnalysisSummarySnapshotService,
+        "get_region_summaries",
+        lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "신교동",
-            "contract_type": contract_type,
+            "snapshot_version": "2026.10-summary-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "noise": {
@@ -92,12 +96,22 @@ def test_analysis_summary_endpoint_uses_region_path_and_category_map(
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/regions/1111010200/analysis-summaries",
-            json={"categories": ["noise"], "contract_type": "jeonse"},
+            json={"categories": ["noise"]},
         )
 
     assert response.status_code == 200
     assert response.json()["region_code"] == "1111010200"
     assert response.json()["summaries"]["noise"]["summary"]
+
+
+def test_analysis_summary_endpoint_rejects_housing_category() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/regions/1111010200/analysis-summaries",
+            json={"categories": ["housing"]},
+        )
+
+    assert response.status_code == 422
 
 
 def test_comparison_summary_endpoint_requires_two_or_three_regions() -> None:
@@ -114,30 +128,29 @@ def test_comparison_summary_endpoint_has_explicit_response_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build",
-        lambda self, db, region_codes, contract_type: type(
-            "Summary",
-            (),
-            {
-                "summary": "두 지역을 비교한 요약입니다.",
-                "mentioned_metrics": ["cctv_count"],
-                "data_warning": False,
-            },
-        )(),
+        AnalysisSummarySnapshotService,
+        "build_comparison",
+        lambda self, db, region_codes: {
+            "summary_type": "comparison",
+            "region_codes": region_codes,
+            "snapshot_version": "2026.10-summary-v1",
+            "summary": "두 지역을 비교한 요약입니다.",
+            "mentioned_metrics": ["cctv_count"],
+            "data_warning": False,
+        },
     )
 
     region_codes = ["1111010200", "1111010300"]
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/regions/comparison-summary",
-            json={"region_codes": region_codes, "contract_type": "monthly"},
+            json={"region_codes": region_codes},
         )
 
     assert response.status_code == 200
     assert response.json()["summary_type"] == "comparison"
     assert response.json()["region_codes"] == region_codes
-    assert response.json()["contract_type"] == "monthly"
+    assert response.json()["snapshot_version"] == "2026.10-summary-v1"
 
 
 def test_metric_display_names_are_normalized_to_metric_keys() -> None:

@@ -90,7 +90,10 @@ from app.schemas.feature import (
     RegionCategorySummaryRequest,
     RegionCategorySummaryResponse,
 )
-from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
+from app.services.analysis_summary_snapshot_service import (
+    AnalysisSummarySnapshotError,
+    AnalysisSummarySnapshotService,
+)
 from app.services.percentile_service import PercentileService
 
 router = APIRouter(
@@ -109,21 +112,40 @@ def create_region_ai_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build(
-            db=db,
-            region_codes=request.region_codes,
-            contract_type=request.contract_type,
-        )
+        service = AnalysisSummarySnapshotService()
+        if len(request.region_codes) == 1:
+            snapshot = service.get_region_summaries(
+                db=db,
+                region_code=request.region_codes[0],
+            )
+            result = {
+                "summary": " ".join(
+                    item["summary"] for item in snapshot["summaries"].values()
+                ),
+                "mentioned_metrics": list(
+                    dict.fromkeys(
+                        metric_key
+                        for item in snapshot["summaries"].values()
+                        for metric_key in item["mentioned_metrics"]
+                    )
+                ),
+                "data_warning": snapshot["data_warning"],
+            }
+        else:
+            result = service.build_comparison(
+                db=db,
+                region_codes=request.region_codes,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummarySnapshotError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionSummaryResponse(
         summary_type="single" if len(request.region_codes) == 1 else "comparison",
-        summary=result.summary,
-        mentioned_metrics=result.mentioned_metrics,
-        data_warning=result.data_warning,
+        summary=result["summary"],
+        mentioned_metrics=result["mentioned_metrics"],
+        data_warning=result["data_warning"],
     )
 
 
@@ -148,15 +170,15 @@ def create_region_category_ai_summary(
         for category in requested_categories
     ]
     try:
-        result = GeminiSummaryService().build_category_summaries(
+        result = AnalysisSummarySnapshotService().get_region_summaries(
             db=db,
             region_code=request.region_code,
             categories=normalized_categories,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummarySnapshotError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     titles = {
         "convenience": "생활편의",
@@ -198,16 +220,15 @@ def create_region_analysis_summaries(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build_category_summaries(
+        result = AnalysisSummarySnapshotService().get_region_summaries(
             db=db,
             region_code=region_code,
             categories=request.categories,
-            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummarySnapshotError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionCategorySummaryResponse(**result)
 
@@ -221,23 +242,16 @@ def create_region_comparison_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build(
+        result = AnalysisSummarySnapshotService().build_comparison(
             db=db,
             region_codes=request.region_codes,
-            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummarySnapshotError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    return RegionComparisonSummaryResponse(
-        region_codes=request.region_codes,
-        contract_type=request.contract_type,
-        summary=result.summary,
-        mentioned_metrics=result.mentioned_metrics,
-        data_warning=result.data_warning,
-    )
+    return RegionComparisonSummaryResponse(**result)
 
 
 # ==================================================

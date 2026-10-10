@@ -136,13 +136,12 @@ class RegionSummaryResponse(BaseModel):
 
 class RegionComparisonSummaryRequest(BaseModel):
     region_codes: list[str] = Field(min_length=2, max_length=3)
-    contract_type: Literal["jeonse", "monthly"]
 
 
 class RegionComparisonSummaryResponse(BaseModel):
     summary_type: Literal["comparison"] = "comparison"
     region_codes: list[str]
-    contract_type: Literal["jeonse", "monthly"]
+    snapshot_version: str
     summary: str
     mentioned_metrics: list[str]
     data_warning: bool
@@ -153,14 +152,12 @@ AnalysisCategory = Literal[
     "safety",
     "convenience",
     "traffic",
-    "housing",
     "demographics",
 ]
 
 
 class RegionCategorySummaryRequest(BaseModel):
     categories: list[AnalysisCategory] | None = None
-    contract_type: Literal["jeonse", "monthly"]
 
 
 LegacyAnalysisCategory = Literal[
@@ -198,7 +195,7 @@ class RegionCategorySummaryItem(BaseModel):
 class RegionCategorySummaryResponse(BaseModel):
     region_code: str
     region_name: str
-    contract_type: Literal["jeonse", "monthly"]
+    snapshot_version: str
     data_version: str
     summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
     data_warning: bool
