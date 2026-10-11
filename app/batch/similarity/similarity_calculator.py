@@ -2,74 +2,36 @@ import math
 
 
 class SimilarityCalculator:
-    """
-    두 지역의 Feature Vector를 비교하여
-    Cosine Similarity를 계산한다.
-
-    반환값:
-        0.0 ~ 1.0
-
-    계산식:
-
-        A · B
-    ----------------
-    |A| × |B|
-    """
+    """카테고리 그룹별 차이를 같은 비중으로 반영한다."""
 
     def calculate(
         self,
-        source_vector: list[float],
-        target_vector: list[float],
+        source_vector: dict[str, list[float]],
+        target_vector: dict[str, list[float]],
     ) -> float:
-
-        if len(source_vector) != len(target_vector):
-            raise ValueError(
-                "Feature vector dimensions do not match"
-            )
-
+        if source_vector.keys() != target_vector.keys():
+            raise ValueError("Feature vector groups do not match")
         if not source_vector:
             return 0.0
 
-        dot_product = sum(
-            source * target
-            for source, target in zip(
-                source_vector,
-                target_vector,
+        group_squared_distances = []
+        for group_name, source_values in source_vector.items():
+            target_values = target_vector[group_name]
+            if len(source_values) != len(target_values):
+                raise ValueError(
+                    f"Feature vector dimensions do not match: {group_name}"
+                )
+            if not source_values:
+                raise ValueError(f"Feature vector group is empty: {group_name}")
+            group_squared_distances.append(
+                sum(
+                    (source - target) ** 2
+                    for source, target in zip(source_values, target_values)
+                )
+                / len(source_values)
             )
+
+        distance = math.sqrt(
+            sum(group_squared_distances) / len(group_squared_distances)
         )
-
-        source_magnitude = math.sqrt(
-            sum(
-                value ** 2
-                for value in source_vector
-            )
-        )
-
-        target_magnitude = math.sqrt(
-            sum(
-                value ** 2
-                for value in target_vector
-            )
-        )
-
-        if source_magnitude == 0:
-            return 0.0
-
-        if target_magnitude == 0:
-            return 0.0
-
-        similarity = (
-            dot_product
-            / (
-                source_magnitude
-                * target_magnitude
-            )
-        )
-
-        return max(
-            0.0,
-            min(
-                similarity,
-                1.0,
-            ),
-        )
+        return max(0.0, min(1.0, 1.0 - distance))

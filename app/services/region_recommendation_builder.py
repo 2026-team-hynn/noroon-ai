@@ -1,3 +1,5 @@
+import math
+
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -6,6 +8,7 @@ from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
 from app.models.region_feature import RegionFeature
 from app.models.region_similarity import RegionSimilarity
+from app.feature.feature_normalizer import FeatureNormalizer
 
 
 class RegionRecommendationBuilder:
@@ -44,9 +47,13 @@ class RegionRecommendationBuilder:
                 scores=scores,
                 names=names,
             ),
-            "commute_bus": cls._build_value_recommendations(
+            # 응답 키는 BE 호환을 위해 유지하지만 버스와 지하철을 함께 비교한다.
+            "commute_bus": cls._build_traffic_recommendations(
                 region_code=region_code,
-                values=cls._load_commute_bus_densities(db=db),
+                profiles=cls._load_traffic_profiles(
+                    db=db,
+                    feature_version=feature_version,
+                ),
                 scores=scores,
                 names=names,
             ),
@@ -116,10 +123,96 @@ class RegionRecommendationBuilder:
         )[metric_key]
 
     @classmethod
-    def _load_commute_bus_densities(cls, db: Session) -> dict[str, float]:
-        metric_keys = (MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,)
+    def _load_traffic_profiles(
+        cls,
+        db: Session,
+        feature_version: str,
+    ) -> dict[str, dict[str, float]]:
+        metric_keys = (
+            MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+            MetricKey.SUBWAY_ACCESSIBILITY_SCORE,
+        )
         values = cls._load_latest_metric_values(db=db, metric_keys=metric_keys)
-        return values[MetricKey.COMMUTE_BUS_PASSENGER_DENSITY]
+        bus_values = values[MetricKey.COMMUTE_BUS_PASSENGER_DENSITY]
+        subway_values = values[MetricKey.SUBWAY_ACCESSIBILITY_SCORE]
+        if not bus_values or not subway_values:
+            return {}
+
+        bus_min = min(bus_values.values())
+        bus_max = max(bus_values.values())
+        normalizer = FeatureNormalizer()
+        traffic_scores = {
+            region_code: float(traffic_score)
+            for region_code, traffic_score in db.query(
+                RegionFeature.region_code,
+                RegionFeature.traffic_score,
+            ).filter(
+                RegionFeature.feature_version == feature_version,
+            )
+        }
+        common_codes = set(bus_values) & set(subway_values) & set(traffic_scores)
+        return {
+            region_code: {
+                "bus_score": float(
+                    normalizer.normalize(
+                        metric_key=MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+                        value=bus_values[region_code],
+                        min_value=bus_min,
+                        max_value=bus_max,
+                    )
+                ),
+                "subway_score": float(subway_values[region_code]),
+                "traffic_score": traffic_scores[region_code],
+            }
+            for region_code in common_codes
+        }
+
+    @classmethod
+    def _build_traffic_recommendations(
+        cls,
+        region_code: str,
+        profiles: dict[str, dict[str, float]],
+        scores: dict[str, float],
+        names: dict[str, str],
+    ) -> list[dict]:
+        source = profiles.get(region_code)
+        if source is None:
+            return []
+
+        candidates = [
+            candidate_code
+            for candidate_code in profiles
+            if candidate_code != region_code and candidate_code in scores
+        ]
+        distances = {
+            code: math.sqrt(
+                0.5
+                * (profiles[code]["bus_score"] - source["bus_score"]) ** 2
+                + 0.5
+                * (profiles[code]["subway_score"] - source["subway_score"])
+                ** 2
+            )
+            for code in candidates
+        }
+        candidates.sort(
+            key=lambda code: (
+                distances[code],
+                -scores[code],
+                names.get(code, ""),
+                code,
+            )
+        )
+        return [
+            {
+                "region_code": code,
+                "region_name": names[code],
+                "rank": rank,
+                "base_score": round(scores[code], 2),
+                "comparison_value": round(profiles[code]["traffic_score"], 1),
+                "difference": round(distances[code], 1),
+            }
+            for rank, code in enumerate(candidates[: cls.TOP_N], start=1)
+        ]
 
     @staticmethod
     def _load_latest_metric_values(
