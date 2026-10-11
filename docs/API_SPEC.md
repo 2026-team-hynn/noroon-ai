@@ -954,7 +954,7 @@ Content-Type: application/json
 
 - `score`: 기존 유사지역 10개 중 노른점수 높은 순 5개
 - `housing`: 선택한 계약 유형의 대표 전세금 또는 대표 월세가 가까운 5개
-- `commute_bus`: 버스 이용 점수와 지하철 접근성이 함께 가까운 교통 유사지역 5개. BE 호환을 위해 기존 응답 키를 유지합니다.
+- `traffic`: 버스 이용 점수와 지하철 접근성이 함께 가까운 교통 유사지역 5개
 
 주거비 차이와 교통 거리는 소수점 첫째 자리까지 표시하며, 동률은 노른점수 내림차순입니다.
 
@@ -1011,7 +1011,7 @@ Content-Type: application/json
         "difference": 0.0
       }
     ],
-    "commute_bus": [
+    "traffic": [
       {
         "region_code": "1111010800",
         "region_name": "교남동",
@@ -1025,7 +1025,7 @@ Content-Type: application/json
 }
 ```
 
-`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `commute_bus`에서 버스와 지하철을 합산한 교통 점수입니다. `commute_bus`의 `difference`는 버스 점수와 지하철 접근성 점수의 2차원 가중 거리입니다. `score`에서는 사용하지 않아 `null`입니다. 전세금 단위는 억 원이고 월세 단위는 만 원/월입니다.
+`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `traffic`에서 버스와 지하철을 합산한 교통 점수입니다. `traffic`의 `difference`는 버스 점수와 지하철 접근성 점수의 2차원 가중 거리입니다. `score`에서는 사용하지 않아 `null`입니다. 전세금 단위는 억 원이고 월세 단위는 만 원/월입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
@@ -1033,10 +1033,10 @@ Content-Type: application/json
 | `region_name` | string | 조회한 법정동 이름 |
 | `contract_type` | string | 주거비 추천에 적용한 계약 유형 |
 | `feature_version` | string | 노른점수 피처 버전 |
-| `recommendations` | object | `score`, `housing`, `commute_bus` 카테고리별 목록 |
+| `recommendations` | object | `score`, `housing`, `traffic` 카테고리별 목록 |
 | `recommendations.score` | object[] | 기존 유사지역 10개 중 노른점수 상위 5개 |
 | `recommendations.housing` | object[] | 대표 전세금 또는 대표 월세 차이가 가까운 5개 |
-| `recommendations.commute_bus` | object[] | 버스 점수와 지하철 접근성을 함께 비교한 교통 유사지역 5개 |
+| `recommendations.traffic` | object[] | 버스 점수와 지하철 접근성을 함께 비교한 교통 유사지역 5개 |
 | `recommendations.*[].region_code` | string | 추천 법정동 코드 |
 | `recommendations.*[].region_name` | string | 추천 법정동 이름 |
 | `recommendations.*[].rank` | integer | 카테고리 내 순위 |

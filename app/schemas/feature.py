@@ -264,12 +264,18 @@ class RegionRecommendationItem(BaseModel):
     difference: float | None
 
 
+class RegionRecommendationGroups(BaseModel):
+    score: list[RegionRecommendationItem]
+    housing: list[RegionRecommendationItem]
+    traffic: list[RegionRecommendationItem]
+
+
 class RegionRecommendationResponse(BaseModel):
     region_code: str
     region_name: str
     contract_type: Literal["jeonse", "monthly"]
     feature_version: str
-    recommendations: dict[str, list[RegionRecommendationItem]]
+    recommendations: RegionRecommendationGroups
 
 
 # ==================================================

@@ -47,8 +47,7 @@ class RegionRecommendationBuilder:
                 scores=scores,
                 names=names,
             ),
-            # 응답 키는 BE 호환을 위해 유지하지만 버스와 지하철을 함께 비교한다.
-            "commute_bus": cls._build_traffic_recommendations(
+            "traffic": cls._build_traffic_recommendations(
                 region_code=region_code,
                 profiles=cls._load_traffic_profiles(
                     db=db,
