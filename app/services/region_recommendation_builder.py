@@ -9,6 +9,7 @@ from app.models.region import Region
 from app.models.region_feature import RegionFeature
 from app.models.region_similarity import RegionSimilarity
 from app.feature.feature_normalizer import FeatureNormalizer
+from app.services.housing_value_formatter import format_housing_value
 
 
 class RegionRecommendationBuilder:
@@ -40,6 +41,7 @@ class RegionRecommendationBuilder:
             ),
             "housing": cls._build_value_recommendations(
                 region_code=region_code,
+                contract_type=contract_type,
                 values=cls._load_housing_values(
                     db=db,
                     contract_type=contract_type,
@@ -243,6 +245,7 @@ class RegionRecommendationBuilder:
     def _build_value_recommendations(
         cls,
         region_code: str,
+        contract_type: str,
         values: dict[str, float],
         scores: dict[str, float],
         names: dict[str, str],
@@ -270,6 +273,7 @@ class RegionRecommendationBuilder:
             names=names,
             values=values,
             source_value=source_value,
+            contract_type=contract_type,
         )
 
     @staticmethod
@@ -279,6 +283,7 @@ class RegionRecommendationBuilder:
         names: dict[str, str],
         values: dict[str, float] | None = None,
         source_value: float | None = None,
+        contract_type: str | None = None,
     ) -> list[dict]:
         result = []
 
@@ -290,10 +295,21 @@ class RegionRecommendationBuilder:
                     "region_name": names[candidate_code],
                     "rank": rank,
                     "base_score": round(scores[candidate_code], 2),
-                    "comparison_value": round(value, 1) if value is not None else None,
+                    "comparison_value": (
+                        format_housing_value(value, contract_type)
+                        if value is not None and contract_type is not None
+                        else None
+                    ),
                     "difference": (
-                        round(abs(value - source_value), 1)
-                        if value is not None and source_value is not None
+                        format_housing_value(
+                            abs(value - source_value),
+                            contract_type,
+                        )
+                        if (
+                            value is not None
+                            and source_value is not None
+                            and contract_type is not None
+                        )
                         else None
                     ),
                 }

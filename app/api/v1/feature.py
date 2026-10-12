@@ -57,6 +57,7 @@ from app.schemas.feature import (
 from app.services.housing_visualization_builder import (
     HousingVisualizationBuilder,
 )
+from app.services.housing_value_formatter import format_housing_metric_value
 from app.services.population_visualization_builder import (
     PopulationVisualizationBuilder,
 )
@@ -601,8 +602,14 @@ def get_region_percentiles(
                 metric_key=row.metric_key,
                 display_name=definition.display_name,
                 unit=definition.unit,
-                display_value=row.display_value,
-                comparison_value=row.comparison_value,
+                display_value=format_housing_metric_value(
+                    row.metric_key,
+                    row.display_value,
+                ),
+                comparison_value=format_housing_metric_value(
+                    row.metric_key,
+                    row.comparison_value,
+                ),
                 direction=row.direction,
                 rank_order=row.rank_order,
                 cohort_size=row.cohort_size,

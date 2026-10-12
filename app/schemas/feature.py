@@ -82,8 +82,8 @@ class MetricPercentileItem(BaseModel):
     metric_key: str
     display_name: str
     unit: str
-    display_value: float
-    comparison_value: float
+    display_value: int | float
+    comparison_value: int | float
     direction: str
     rank_order: int
     cohort_size: int
@@ -207,7 +207,7 @@ class RegionCategorySummaryResponse(BaseModel):
 
 class HousingVisualizationMetric(BaseModel):
     count: int
-    value: float | None
+    value: int | float | None
 
 
 class HousingVisualizationHousing(BaseModel):
@@ -217,9 +217,9 @@ class HousingVisualizationHousing(BaseModel):
 
 
 class HousingVisualizationSeoulAverage(BaseModel):
-    officetel: float | None
-    rowhouse: float | None
-    apartment: float | None
+    officetel: int | float | None
+    rowhouse: int | float | None
+    apartment: int | float | None
 
 
 class HousingVisualizationResponse(BaseModel):
@@ -260,8 +260,8 @@ class RegionRecommendationItem(BaseModel):
     region_name: str
     rank: int
     base_score: float
-    comparison_value: float | None
-    difference: float | None
+    comparison_value: int | float | None
+    difference: int | float | None
 
 
 class RegionRecommendationGroups(BaseModel):

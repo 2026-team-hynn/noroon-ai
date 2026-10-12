@@ -46,3 +46,29 @@ def test_recommendation_response_uses_traffic_key() -> None:
         "housing": [],
         "traffic": [],
     }
+
+
+def test_monthly_recommendation_values_are_displayed_as_integers() -> None:
+    recommendations = RegionRecommendationBuilder._build_value_recommendations(
+        region_code="source",
+        contract_type="monthly",
+        values={"source": 400.0, "target": 423.5},
+        scores={"target": 70.0},
+        names={"target": "대상동"},
+    )
+
+    assert recommendations[0]["comparison_value"] == 424
+    assert recommendations[0]["difference"] == 24
+
+
+def test_jeonse_recommendation_values_are_displayed_to_one_decimal() -> None:
+    recommendations = RegionRecommendationBuilder._build_value_recommendations(
+        region_code="source",
+        contract_type="jeonse",
+        values={"source": 1.0, "target": 2.25},
+        scores={"target": 70.0},
+        names={"target": "대상동"},
+    )
+
+    assert recommendations[0]["comparison_value"] == 2.3
+    assert recommendations[0]["difference"] == 1.3
