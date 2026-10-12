@@ -1,4 +1,6 @@
 import argparse
+import hashlib
+import json
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
@@ -137,10 +139,11 @@ def repair_snapshot_grammar(db: Session, snapshot_version: str) -> int:
             row.rag_version != settings.SUMMARY_RAG_VERSION
             or row.prompt_version != settings.SUMMARY_PROMPT_VERSION
         )
-        region_payload = generator._build_payload(
+        payload = generator._build_payload(
             db=db,
             region_codes=[row.region_code],
-        )["regions"][0]
+        )
+        region_payload = payload["regions"][0]
         for category_key, item in summaries.items():
             if category_key == "demographics":
                 metric_states = AnalysisSummarySnapshotBuilder._metric_states(
@@ -207,9 +210,22 @@ def repair_snapshot_grammar(db: Session, snapshot_version: str) -> int:
                 item["summary"] = repaired
                 changed = True
         if changed:
+            source = {
+                "calculation_version": payload["calculation_version"],
+                "region": region_payload,
+                "rag_version": settings.SUMMARY_RAG_VERSION,
+                "prompt_version": settings.SUMMARY_PROMPT_VERSION,
+            }
             row.summaries_json = summaries
             row.rag_version = settings.SUMMARY_RAG_VERSION
             row.prompt_version = settings.SUMMARY_PROMPT_VERSION
+            row.content_hash = hashlib.sha256(
+                json.dumps(
+                    source,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode("utf-8")
+            ).hexdigest()
             row.status = "building"
             repaired_count += 1
     db.commit()

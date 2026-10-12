@@ -170,7 +170,11 @@ Content-Type: application/json
 
 ### `POST /api/v1/regions/comparison-summary`
 
-미리 생성된 법정동별 분석 요약 snapshot 2~3개에 서버 비교 규칙을 적용합니다. 실시간 Gemini 호출과 주거비 비교는 사용하지 않습니다. 기존 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
+미리 생성된 법정동별 분석 요약 snapshot 2~3개에 서버 비교 규칙을 적용합니다.
+`summary`는 핵심 비교, 공통 특성, 빈 줄, 입력 순서대로 정렬한 동별 종합 문단으로
+구성됩니다. 실시간 Gemini 호출과 주거비 비교는 사용하지 않습니다. 기존
+`POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated
+상태입니다.
 
 ## Request
 
@@ -206,10 +210,10 @@ Content-Type: application/json
 ```json
 {
   "summary_type": "comparison",
-  "region_codes": ["1111010100", "1111010200"],
-  "snapshot_version": "2026.10-summary-v1",
-  "summary": "청운동은 신교동에 비해 안전 측면에서 상대적으로 양호한 편입니다.",
-  "mentioned_metrics": ["cctv_count", "medical_facility_count"],
+  "region_codes": ["1111010100", "1111010200", "1111011500"],
+  "snapshot_version": "2026.10-summary-v11",
+  "summary": "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용이 활발한 편이고 생활 편의시설 접근성도 좋은 편이에요.\n세 동 모두 대규모 공사의 영향을 덜 받고 소음과 관련된 불편이 적은 편이에요.\n\n청운동은 생활 편의시설과 여가·교육시설이 다소 부족한 편이에요.\n신교동은 생활 편의시설과 의료시설이 다소 부족한 편이에요.\n사직동은 생활 편의시설과 여가·교육시설이 보통 수준이에요.",
+  "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score", "convenience_facility_count"],
   "data_warning": false
 }
 ```
@@ -219,7 +223,7 @@ Content-Type: application/json
 | summary_type | string | 항상 `comparison` |
 | region_codes | string[] | 비교한 법정동 코드 |
 | snapshot_version | string | 비교에 사용한 단일 요약 snapshot 버전 |
-| summary | string | snapshot의 문장·등급·백분위에 서버 규칙을 적용한 비교 문장 |
+| summary | string | 핵심 비교와 공통 특성은 `\n`, 공통 특성과 동별 문단은 `\n\n`, 동별 문단 사이는 `\n`으로 구분한 종합 비교 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
 

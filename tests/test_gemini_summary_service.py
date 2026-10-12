@@ -11,6 +11,7 @@ from app.services.gemini_summary_service import (
 from app.services.analysis_summary_snapshot_service import (
     AnalysisSummarySnapshotService,
 )
+from app.services.population_value_formatter import round_population_ratio
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -191,7 +192,6 @@ def test_summary_language_rejects_technical_terms_and_missing_regions() -> None:
         required_region_names=["청운동", "신교동"],
     )
 
-    assert "금지어 '보통' 사용" in violations
     assert "금지어 'CCTV 수' 사용" in violations
     assert "지역 이름 '신교동' 누락" in violations
 
@@ -422,8 +422,54 @@ def test_demographics_selects_one_high_and_one_low_age_group() -> None:
     assert [item["metric_key"] for item in selected] == [
         "population_age_20_39_ratio",
         "population_age_80_plus_ratio",
+        "population_foreign_ratio",
     ]
-    assert [item["level"] for item in selected] == ["high", "low"]
+    assert [item["level"] for item in selected[:2]] == ["high", "low"]
+    assert selected[2]["phrase"] == (
+        "다른 지역에 비해 외국인이 많이 거주하는 편이에요."
+    )
+
+
+@pytest.mark.parametrize(
+    ("foreign_ratio", "expected"),
+    [
+        (Decimal("0.94"), None),
+        (
+            Decimal("0.95"),
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ),
+        (
+            Decimal("2.94"),
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ),
+        (
+            Decimal("2.95"),
+            "다른 지역에 비해 외국인이 많이 거주하는 편이에요.",
+        ),
+    ],
+)
+def test_foreign_resident_phrase_uses_rounded_absolute_ratio(
+    foreign_ratio: Decimal,
+    expected: str | None,
+) -> None:
+    rounded = round_population_ratio(foreign_ratio)
+
+    assert GeminiSummaryService._foreign_resident_phrase(rounded) == expected
+
+
+def test_demographics_summary_adds_foreign_distribution_after_age_summary() -> None:
+    summary = GeminiSummaryService.compose_demographics_summary(
+        [
+            "20·30대가 많이 거주하는 편이에요.",
+            "80대 이상이 적게 거주하는 편이에요.",
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ]
+    )
+
+    assert summary == (
+        "20·30대가 많이 거주하는 편이고 80대 이상이 적게 거주하는 편이에요. "
+        "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요."
+    )
 
 
 def test_demographics_uses_balanced_sentence_when_all_ages_are_average() -> None:
@@ -443,7 +489,7 @@ def test_demographics_uses_balanced_sentence_when_all_ages_are_average() -> None
 
     assert selected == []
     assert GeminiSummaryService.compose_demographics_summary([]) == (
-        "특정 연령대가 두드러지지 않고 조화롭습니다."
+        "특정 연령대가 두드러지지 않고 조화로워요."
     )
 
 
@@ -452,21 +498,24 @@ def test_demographics_uses_balanced_sentence_when_all_ages_are_average() -> None
     [
         (
             "noise_complaint_count",
-            "소음과 관련된 사소한 불편이 있을 수 있습니다.",
+            "소음과 관련된 사소한 불편이 있을 수 있어요.",
         ),
         (
             "cctv_count",
-            "CCTV가 많지는 않지만 치안에 문제가 될 정도는 아닙니다.",
+            "CCTV 개수는 보통 수준이에요.",
         ),
-        ("flood_event_count", "침수 피해는 거의 없습니다."),
+        ("flood_event_count", "침수 피해는 보통 수준이에요."),
         (
             "convenience_facility_count",
-            "생활 편의시설이 많지는 않지만 생활에서 불편을 만들지 않는 "
-            "정도입니다.",
+            "생활 편의시설은 보통 수준이에요.",
         ),
         (
             "commute_bus_passenger_density",
-            "출퇴근 시간대 버스 이용객이 타 동에 비해 적당합니다.",
+            "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
+        ),
+        (
+            "subway_accessibility_score",
+            "지하철 접근성은 보통 수준이에요.",
         ),
     ],
 )
@@ -503,8 +552,7 @@ def test_safety_average_summary_uses_requested_sentence() -> None:
     )
 
     assert summary == (
-        "침수 피해는 거의 없습니다, CCTV가 많지는 않지만 "
-        "치안에 문제가 될 정도는 아닙니다."
+        "침수 피해는 보통 수준이며 CCTV 개수는 보통 수준이에요."
     )
 
 
@@ -515,7 +563,7 @@ def test_traffic_summary_uses_bus_passenger_keyword() -> None:
             {
                 "metric_key": "subway_accessibility_score",
                 "level": "average",
-                "phrase": "지하철 접근성은 평범한 수준입니다.",
+                "phrase": "지하철 접근성은 보통 수준이에요.",
             },
             {
                 "metric_key": "commute_bus_passenger_density",
@@ -528,8 +576,39 @@ def test_traffic_summary_uses_bus_passenger_keyword() -> None:
     )
 
     assert summary == (
-        "출퇴근 시간대 버스 이용객이 타 동에 비해 적당하며 "
-        "지하철 접근성은 평범한 수준입니다."
+        "출퇴근 시간대 버스 이용객은 보통 수준이며 "
+        "지하철 접근성은 보통 수준이에요."
+    )
+
+
+def test_convenience_summary_uses_qualitative_facility_phrases() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "convenience",
+        [
+            {
+                "metric_key": "education_leisure_facility_count",
+                "level": "low",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "education_leisure_facility_count",
+                    "low",
+                    False,
+                ),
+            },
+            {
+                "metric_key": "convenience_facility_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "convenience_facility_count",
+                    "average",
+                    False,
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "생활 편의시설은 보통 수준이며, "
+        "여가·교육시설이 다소 부족한 편이에요."
     )
 
 
@@ -606,11 +685,15 @@ def test_comparison_payload_selects_largest_regional_difference() -> None:
 
     assert result == {
         "category_key": "safety",
+        "focus_subject": "사직동",
         "context_sentence": (
-            "청운동과 신교동은 안전 측면에서 비슷한 편입니다."
+            "청운동과 신교동은 안전 측면에서 비슷한 편이에요."
         ),
         "sentence": (
-            "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요합니다."
+            "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요해요."
+        ),
+        "additive_sentence": (
+            "안전 측면에서도 나머지 동보다 조금 더 주의가 필요해요."
         ),
         "common_sentences": [],
     }
@@ -675,7 +758,7 @@ def test_convenience_comparison_uses_facility_access_language() -> None:
 
     assert result["context_sentence"] is None
     assert result["sentence"] == (
-        "궁정동에 비해 청운동과 신교동은 생활 편의시설 접근성이 좋습니다."
+        "궁정동에 비해 청운동과 신교동은 생활 편의시설 접근성이 좋아요."
     )
 
 
@@ -686,5 +769,5 @@ def test_population_phrase_uses_natural_particle() -> None:
             "low",
             False,
         )
-        == "40·50대가 적게 거주하는 편입니다."
+        == "40·50대가 적게 거주하는 편이에요."
     )

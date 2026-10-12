@@ -127,6 +127,137 @@ def test_metric_fallback_uses_snapshot_metric_states() -> None:
     result = AnalysisSummarySnapshotService._metric_fallback_sentence(regions)
 
     assert result == (
-        "청운동은 신교동에 비해 지하철 접근성이 좋습니다.",
+        "청운동은 신교동에 비해 지하철 접근성이 좋아요.",
         "subway_accessibility_score",
+    )
+
+
+def test_repeated_comparison_subject_uses_additive_sentence() -> None:
+    difference = {
+        "focus_subject": "사직동",
+        "sentence": (
+            "사직동은 다른 두 동에 비해 생활 편의시설 접근성이 좋아요."
+        ),
+        "additive_sentence": (
+            "생활 편의시설 접근성도 다른 두 동보다 좋아요."
+        ),
+    }
+
+    assert AnalysisSummarySnapshotService._select_comparison_sentence(
+        difference,
+        previous_focus_subject="사직동",
+    ) == "생활 편의시설 접근성도 다른 두 동보다 좋아요."
+
+
+def test_comprehensive_summary_uses_requested_line_breaks() -> None:
+    result = AnalysisSummarySnapshotService._format_comprehensive_summary(
+        "핵심 비교 문단이에요.",
+        "세 동의 공통 특성 문단이에요.",
+        [
+            "청운동 종합 문단이에요.",
+            "신교동 종합 문단이에요.",
+            "사직동 종합 문단이에요.",
+        ],
+    )
+
+    assert result == (
+        "핵심 비교 문단이에요.\n"
+        "세 동의 공통 특성 문단이에요.\n\n"
+        "청운동 종합 문단이에요.\n"
+        "신교동 종합 문단이에요.\n"
+        "사직동 종합 문단이에요."
+    )
+
+
+def test_comprehensive_summary_omits_missing_common_line() -> None:
+    result = AnalysisSummarySnapshotService._format_comprehensive_summary(
+        "핵심 비교 문단이에요.",
+        None,
+        ["청운동 종합 문단이에요.", "신교동 종합 문단이에요."],
+    )
+
+    assert result == (
+        "핵심 비교 문단이에요.\n\n"
+        "청운동 종합 문단이에요.\n"
+        "신교동 종합 문단이에요."
+    )
+
+
+def test_core_comparison_combines_same_focus_region() -> None:
+    result = AnalysisSummarySnapshotService._compose_core_summary(
+        [
+            (
+                "사직동은 나머지 동에 비해 출퇴근 시간대 버스 이용이 "
+                "상대적으로 활발한 편이에요."
+            ),
+            "생활 편의시설 접근성도 다른 두 동보다 좋아요.",
+        ],
+        [
+            {
+                "focus_subject": "사직동",
+                "comparison_group": ["청운동", "신교동"],
+            },
+            {
+                "focus_subject": "사직동",
+                "comparison_group": ["청운동", "신교동"],
+            },
+        ],
+    )
+
+    assert result == (
+        "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용이 "
+        "활발한 편이고 생활 편의시설 접근성도 좋은 편이에요."
+    )
+
+
+def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
+    region_names = ["청운동", "신교동", "사직동"]
+    regions = []
+    for index, region_name in enumerate(region_names):
+        summaries = _summaries()
+        for category_key, item in summaries.items():
+            item["summary"] = f"{region_name} {category_key} 문장이에요."
+        if index < 2:
+            summaries["traffic"]["summary"] = (
+                "출퇴근 시간대 버스 이용객은 보통 수준이며 "
+                "지하철 이용이 다소 제한적인 지역이에요."
+            )
+        regions.append(
+            {
+                "region_code": str(index),
+                "region_name": region_name,
+                "snapshot": SimpleNamespace(summaries_json=summaries),
+            }
+        )
+
+    common, excluded = AnalysisSummarySnapshotService._build_common_summary(
+        regions
+    )
+
+    assert common == (
+        "청운동과 신교동은 출퇴근 시간대 버스 이용객이 보통 수준이며 "
+        "지하철 이용이 다소 제한적인 지역이에요."
+    )
+    assert excluded["0"] == {"traffic"}
+    assert excluded["1"] == {"traffic"}
+    assert excluded["2"] == set()
+
+
+def test_region_detail_summary_fixes_topic_particle_and_average_pair() -> None:
+    result = AnalysisSummarySnapshotService._as_region_detail_summary(
+        "생활 편의시설은 보통 수준이며, 여가·교육시설은 보통 수준이에요."
+    )
+
+    assert result == "생활 편의시설과 여가·교육시설이 보통 수준이에요."
+
+
+def test_region_detail_summary_does_not_change_predicate_particle() -> None:
+    summary = (
+        "대규모 공사의 영향을 덜 받고 "
+        "소음과 관련된 불편이 적은 편이에요."
+    )
+
+    assert (
+        AnalysisSummarySnapshotService._as_region_detail_summary(summary)
+        == summary
     )

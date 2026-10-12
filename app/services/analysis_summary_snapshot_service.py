@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 
 from sqlalchemy.orm import Session
 
@@ -135,6 +136,24 @@ class AnalysisSummarySnapshotService:
         "traffic",
     )
     MAX_COMPARISON_CATEGORIES = 2
+    COMMON_CATEGORY_ORDER = (
+        "noise",
+        "safety",
+        "demographics",
+        "convenience",
+        "traffic",
+    )
+    REGION_DETAIL_TOPIC_SUBJECTS = (
+        "생활 편의시설",
+        "의료시설",
+        "여가·교육시설",
+        "식당",
+        "출퇴근 시간대 버스 이용객",
+        "지하철 접근성",
+        "침수 피해",
+        "CCTV 개수",
+        "인구 구성",
+    )
 
     def __init__(self) -> None:
         self.repository = AnalysisSummarySnapshotRepository()
@@ -211,10 +230,13 @@ class AnalysisSummarySnapshotService:
             if metric_sentence is None:
                 raise ValueError("선택한 지역 사이에서 비교할 차이를 찾을 수 없습니다.")
             sentences = [metric_sentence[0]]
+            differences = []
             mentioned_metrics = [metric_sentence[1]]
         else:
             sentences = []
+            differences = []
             mentioned_metrics = []
+            previous_focus_subject = None
             for _, category_key in candidates[: self.MAX_COMPARISON_CATEGORIES]:
                 category_regions = [
                     {
@@ -238,7 +260,18 @@ class AnalysisSummarySnapshotService:
                 difference = GeminiSummaryService._required_difference(
                     category_regions
                 )
-                sentences.append(difference["sentence"])
+                difference["comparison_group"] = [
+                    item["region_name"]
+                    for item in comparison_regions
+                    if item["region_name"] not in difference["focus_subject"]
+                ]
+                sentence = self._select_comparison_sentence(
+                    difference,
+                    previous_focus_subject,
+                )
+                sentences.append(sentence)
+                differences.append(difference)
+                previous_focus_subject = difference["focus_subject"]
                 for item in comparison_regions:
                     for metric_key in item["snapshot"].summaries_json[
                         category_key
@@ -246,17 +279,299 @@ class AnalysisSummarySnapshotService:
                         if metric_key not in mentioned_metrics:
                             mentioned_metrics.append(metric_key)
 
+        core_summary = self._compose_core_summary(sentences, differences)
+        common_summary, common_categories = self._build_common_summary(
+            comparison_regions
+        )
+        region_paragraphs = [
+            self._build_region_paragraph(
+                region,
+                common_categories.get(region["region_code"], set()),
+            )
+            for region in comparison_regions
+        ]
+        summary = self._format_comprehensive_summary(
+            core_summary,
+            common_summary,
+            region_paragraphs,
+        )
+        mentioned_metrics = self._all_mentioned_metrics(comparison_regions)
+
         first_snapshot = comparison_regions[0]["snapshot"]
         return {
             "summary_type": "comparison",
             "region_codes": region_codes,
             "snapshot_version": first_snapshot.snapshot_version,
-            "summary": " ".join(sentences),
+            "summary": summary,
             "mentioned_metrics": mentioned_metrics,
             "data_warning": any(
                 item["snapshot"].data_warning for item in comparison_regions
             ),
         }
+
+    @classmethod
+    def _compose_core_summary(
+        cls,
+        sentences: list[str],
+        differences: list[dict],
+    ) -> str:
+        if (
+            len(sentences) != 2
+            or len(differences) != 2
+            or differences[0]["focus_subject"]
+            != differences[1]["focus_subject"]
+        ):
+            return " ".join(sentences)
+
+        first = sentences[0]
+        comparison_group = differences[0].get("comparison_group", [])
+        if len(comparison_group) == 2:
+            named_group = cls._join_region_names(comparison_group)
+            first = first.replace("나머지 동에 비해", f"{named_group}에 비해")
+            first = first.replace("다른 두 동에 비해", f"{named_group}에 비해")
+            first = first.replace("상대적으로 ", "")
+        first = cls._as_comparison_clause(first)
+
+        second = sentences[1]
+        for relation in (
+            "다른 두 동보다 ",
+            "나머지 동보다 ",
+            *(f"{name}보다 " for name in differences[1].get("comparison_group", [])),
+        ):
+            second = second.replace(relation, "")
+        if second.endswith("좋아요."):
+            second = second[: -len("좋아요.")] + "좋은 편이에요."
+        elif second.endswith("양호해요."):
+            second = second[: -len("양호해요.")] + "양호한 편이에요."
+        return f"{first} {second}"
+
+    @staticmethod
+    def _as_comparison_clause(sentence: str) -> str:
+        replacements = (
+            ("한 편이에요.", "한 편이고"),
+            ("적은 편이에요.", "적은 편이고"),
+            ("좋아요.", "좋고"),
+            ("필요해요.", "필요하고"),
+            ("부족해요.", "부족하고"),
+            ("양호해요.", "양호하고"),
+        )
+        for ending, replacement in replacements:
+            if sentence.endswith(ending):
+                return sentence[: -len(ending)] + replacement
+        return sentence.rstrip(".") + "이고"
+
+    @classmethod
+    def _build_common_summary(
+        cls,
+        regions: list[dict],
+    ) -> tuple[str | None, dict[str, set[str]]]:
+        common_categories = {
+            region["region_code"]: set() for region in regions
+        }
+        all_shared = [
+            category_key
+            for category_key in cls.COMMON_CATEGORY_ORDER
+            if len(
+                {
+                    region["snapshot"].summaries_json[category_key]["summary"]
+                    for region in regions
+                }
+            )
+            == 1
+        ]
+        if all_shared:
+            subject = "두 동 모두" if len(regions) == 2 else "세 동 모두"
+            for categories in common_categories.values():
+                categories.update(all_shared)
+            return (
+                cls._compose_common_paragraph(subject, regions[0], all_shared),
+                common_categories,
+            )
+
+        if len(regions) != 3:
+            return None, common_categories
+
+        pair_candidates = []
+        for first_index, second_index in ((0, 1), (0, 2), (1, 2)):
+            shared = [
+                category_key
+                for category_key in cls.COMMON_CATEGORY_ORDER
+                if regions[first_index]["snapshot"].summaries_json[category_key][
+                    "summary"
+                ]
+                == regions[second_index]["snapshot"].summaries_json[category_key][
+                    "summary"
+                ]
+            ]
+            if shared:
+                pair_candidates.append((len(shared), first_index, second_index, shared))
+        if not pair_candidates:
+            return None, common_categories
+
+        _, first_index, second_index, shared = max(
+            pair_candidates,
+            key=lambda item: item[0],
+        )
+        pair = [regions[first_index], regions[second_index]]
+        subject = cls._topic_subject(
+            cls._join_region_names([item["region_name"] for item in pair])
+        )
+        for item in pair:
+            common_categories[item["region_code"]].update(shared)
+        return (
+            cls._compose_common_paragraph(subject, pair[0], shared),
+            common_categories,
+        )
+
+    @classmethod
+    def _compose_common_paragraph(
+        cls,
+        subject: str,
+        reference_region: dict,
+        category_keys: list[str],
+    ) -> str:
+        phrases = [
+            cls._commonize_summary(
+                category_key,
+                reference_region["snapshot"].summaries_json[category_key]["summary"],
+            )
+            for category_key in category_keys
+        ]
+        first_phrase = cls._as_region_detail_summary(phrases[0])
+        return f"{subject} {first_phrase}" + (
+            " " + " ".join(phrases[1:]) if len(phrases) > 1 else ""
+        )
+
+    @staticmethod
+    def _commonize_summary(category_key: str, summary: str) -> str:
+        if category_key == "noise":
+            return summary.replace(
+                "대규모 공사의 영향을 덜 받는 지역이고 ",
+                "대규모 공사의 영향을 덜 받고 ",
+            ).replace(
+                "대규모 공사의 영향을 받기 쉬운 지역이고 ",
+                "대규모 공사의 영향을 받기 쉽고 ",
+            )
+        if category_key == "safety":
+            return summary.replace(
+                "침수 피해가 드문 편이고 CCTV가 다소 부족한 편이에요.",
+                "침수 피해가 드문 편이지만 CCTV는 다소 부족해요.",
+            )
+        if category_key == "demographics":
+            if summary == "특정 연령대가 두드러지지 않고 조화로워요.":
+                return "인구 구성은 특정 연령대가 두드러지지 않고 조화로워요."
+            age_summary, separator, foreign_summary = summary.partition(". ")
+            age_summary = (
+                age_summary.removesuffix(".").removesuffix("편이에요").rstrip()
+            )
+            age_summary = age_summary.replace(
+                " 많이 거주하는 편이고 ",
+                " 많이 거주하고 ",
+            )
+            common = f"인구 구성은 {age_summary} 모습이 공통적이에요."
+            if separator:
+                return f"{common} {foreign_summary}"
+            return common
+        return summary
+
+    @classmethod
+    def _build_region_paragraph(
+        cls,
+        region: dict,
+        excluded_categories: set[str],
+    ) -> str:
+        categories = [
+            category_key
+            for category_key in cls.CATEGORY_KEYS
+            if category_key not in excluded_categories
+        ]
+        if not categories:
+            return f"{region['region_name']}은 앞서 설명한 공통 특성을 보여요."
+        summaries = [
+            region["snapshot"].summaries_json[category_key]["summary"]
+            for category_key in categories
+        ]
+        first_summary = cls._as_region_detail_summary(summaries[0])
+        return f"{cls._topic_subject(region['region_name'])} {first_summary}" + (
+            " " + " ".join(summaries[1:]) if len(summaries) > 1 else ""
+        )
+
+    @classmethod
+    def _as_region_detail_summary(cls, summary: str) -> str:
+        average_pair = re.fullmatch(
+            r"(?P<first>.+?)(?:은|는) 보통 수준이며, "
+            r"(?P<second>.+?)(?:은|는) 보통 수준이에요\.",
+            summary,
+        )
+        if average_pair is not None:
+            first = average_pair.group("first")
+            second = average_pair.group("second")
+            conjunction = GeminiSummaryService._subject_conjunction(first)
+            particle = cls._subject_particle(second)
+            return f"{first}{conjunction} {second}{particle} 보통 수준이에요."
+
+        subjects = "|".join(
+            re.escape(subject) for subject in cls.REGION_DETAIL_TOPIC_SUBJECTS
+        )
+        topic = re.match(
+            rf"^(?P<subject>{subjects})(?:은|는) ",
+            summary,
+        )
+        if topic is None:
+            return summary
+        subject = topic.group("subject")
+        return (
+            f"{subject}{cls._subject_particle(subject)} "
+            + summary[topic.end() :]
+        )
+
+    @staticmethod
+    def _format_comprehensive_summary(
+        core_summary: str,
+        common_summary: str | None,
+        region_paragraphs: list[str],
+    ) -> str:
+        header = core_summary
+        if common_summary is not None:
+            header += f"\n{common_summary}"
+        return f"{header}\n\n" + "\n".join(region_paragraphs)
+
+    @classmethod
+    def _all_mentioned_metrics(cls, regions: list[dict]) -> list[str]:
+        mentioned_metrics = []
+        for region in regions:
+            for category_key in cls.CATEGORY_KEYS:
+                for metric_key in region["snapshot"].summaries_json[category_key][
+                    "mentioned_metrics"
+                ]:
+                    if metric_key not in mentioned_metrics:
+                        mentioned_metrics.append(metric_key)
+        return mentioned_metrics
+
+    @staticmethod
+    def _join_region_names(region_names: list[str]) -> str:
+        if len(region_names) == 1:
+            return region_names[0]
+        if len(region_names) == 2:
+            conjunction = GeminiSummaryService._subject_conjunction(region_names[0])
+            return f"{region_names[0]}{conjunction} {region_names[1]}"
+        return ", ".join(region_names[:-1]) + f", {region_names[-1]}"
+
+    @staticmethod
+    def _topic_subject(subject: str) -> str:
+        last_character = subject.rstrip()[-1]
+        if "가" <= last_character <= "힣":
+            has_final_consonant = (ord(last_character) - ord("가")) % 28 != 0
+            return subject + ("은" if has_final_consonant else "는")
+        return subject + "은"
+
+    @staticmethod
+    def _subject_particle(subject: str) -> str:
+        last_character = subject.rstrip()[-1]
+        if "가" <= last_character <= "힣":
+            has_final_consonant = (ord(last_character) - ord("가")) % 28 != 0
+            return "이" if has_final_consonant else "가"
+        return "이"
 
     def _comparison_candidates(self, regions: list[dict]) -> list[tuple[float, str]]:
         candidates = []
@@ -271,6 +586,18 @@ class AnalysisSummarySnapshotService:
             if spread > 0:
                 candidates.append((spread, category_key))
         return sorted(candidates, key=lambda item: item[0], reverse=True)
+
+    @staticmethod
+    def _select_comparison_sentence(
+        difference: dict,
+        previous_focus_subject: str | None,
+    ) -> str:
+        if (
+            previous_focus_subject is not None
+            and difference["focus_subject"] == previous_focus_subject
+        ):
+            return difference["additive_sentence"]
+        return difference["sentence"]
 
     @classmethod
     def _metric_fallback_sentence(
@@ -308,16 +635,16 @@ class AnalysisSummarySnapshotService:
         best_name = regions[best_index]["region_name"]
         worst_name = regions[worst_index]["region_name"]
         phrase = {
-            "cctv_count": "CCTV가 잘 갖춰져 있습니다.",
-            "flood_event_count": "침수 피해가 드문 편입니다.",
-            "noise_construction_site_count": "대규모 공사의 영향을 덜 받습니다.",
-            "noise_complaint_count": "소음 부담이 적습니다.",
-            "restaurant_count": "식당 접근성이 좋습니다.",
-            "convenience_facility_count": "생활 편의시설 접근성이 좋습니다.",
-            "medical_facility_count": "의료시설 접근성이 좋습니다.",
-            "education_leisure_facility_count": "여가·교육시설 접근성이 좋습니다.",
-            "commute_bus_passenger_density": "출퇴근 시간대 버스 이용이 활발합니다.",
-            "subway_accessibility_score": "지하철 접근성이 좋습니다.",
+            "cctv_count": "CCTV가 잘 갖춰져 있어요.",
+            "flood_event_count": "침수 피해가 드문 편이에요.",
+            "noise_construction_site_count": "대규모 공사의 영향을 덜 받아요.",
+            "noise_complaint_count": "소음 부담이 적어요.",
+            "restaurant_count": "식당 접근성이 좋아요.",
+            "convenience_facility_count": "생활 편의시설 접근성이 좋아요.",
+            "medical_facility_count": "의료시설 접근성이 좋아요.",
+            "education_leisure_facility_count": "여가·교육시설 접근성이 좋아요.",
+            "commute_bus_passenger_density": "출퇴근 시간대 버스 이용이 활발해요.",
+            "subway_accessibility_score": "지하철 접근성이 좋아요.",
         }.get(metric_key)
         if phrase is None:
             return None

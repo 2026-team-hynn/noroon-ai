@@ -16,6 +16,7 @@ from app.models.region_category_percentile_snapshot import (
     RegionCategoryPercentileSnapshot,
 )
 from app.models.region_metric_percentile_snapshot import RegionMetricPercentileSnapshot
+from app.services.population_value_formatter import round_population_ratio
 
 
 class GeminiSummaryError(Exception):
@@ -50,7 +51,7 @@ class GeminiSummaryService:
         "population_age_80_plus_ratio",
     }
     BALANCED_DEMOGRAPHICS_SUMMARY = (
-        "특정 연령대가 두드러지지 않고 조화롭습니다."
+        "특정 연령대가 두드러지지 않고 조화로워요."
     )
     FORBIDDEN_SUMMARY_TERMS = (
         "지표",
@@ -61,7 +62,6 @@ class GeminiSummaryService:
         "백분위",
         "순위",
         "점수",
-        "보통",
         "혼잡도",
         "밀집도",
         "CCTV 수",
@@ -95,6 +95,16 @@ class GeminiSummaryService:
         "population_foreign_ratio": ("외국인",),
     }
     GRAMMAR_REPLACEMENTS = (
+        ("이에요만, ", "이지만 "),
+        ("이에요만 ", "이지만 "),
+        ("예요만, ", "이지만 "),
+        ("예요만 ", "이지만 "),
+        ("이에요고 ", "이고 "),
+        ("예요고 ", "이고 "),
+        ("이에요와 ", "이고 "),
+        ("예요와 ", "이고 "),
+        ("이에요, ", "이고 "),
+        ("예요, ", "이고 "),
         ("입니다만, ", "이지만 "),
         ("입니다만 ", "이지만 "),
         ("입니다, 그리고 ", "이며 "),
@@ -163,11 +173,13 @@ class GeminiSummaryService:
             payload = self._build_comparison_payload(payload)
         prompt = (
             "File Search의 Noroon 규칙 중 task_type에 해당하는 규칙을 따른다. "
-            "입력의 정성 상태만 자연스러운 생활 언어로 풀어 쓴다. "
+            "입력의 정성 상태를 자연스러운 생활 언어로 풀어 쓴다. "
             "입력에 없는 사실을 만들지 않는다. "
-            "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, 보통, "
+            "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, "
             "혼잡도, 밀집도, CCTV 수, 공사장 수, 설치를 쓰지 않는다. "
-            "average는 '평범한 수준입니다'로 표현한다. "
+            "average는 입력 phrase의 카테고리별 생활 표현을 그대로 사용한다. "
+            "모든 사용자 설명은 자연스러운 해요체로 작성한다. "
+            "'입니다', '습니다' 같은 합쇼체는 사용하지 않는다. "
             "입력의 phrase에 있는 생활 표현을 다른 기술 용어로 바꾸지 않는다. "
             "비교 요약은 required_difference에 지정된 문장만 순서대로 쓴다. "
             "앞뒤에 설명이나 공통점을 추가하지 않는다. "
@@ -312,20 +324,22 @@ class GeminiSummaryService:
 
             prompt = (
                 "File Search의 category_summary 규칙을 따른다. "
-                "입력의 정성 상태만 자연스러운 생활 언어로 풀어 쓴다. "
+                "입력의 정성 상태를 자연스러운 생활 언어로 풀어 쓴다. "
                 "입력에 없는 사실을 만들지 않는다. "
-                "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, 보통, "
+                "summary에 지표, 데이터, 수치, 건수, 비율, 순위, 점수, "
                 "혼잡도, 밀집도, CCTV 수, 공사장 수, 설치를 쓰지 않는다. "
-                "average는 '평범한 수준입니다'로 표현한다. "
+                "average는 입력 phrase의 카테고리별 생활 표현을 그대로 사용한다. "
+                "모든 사용자 설명은 자연스러운 해요체로 작성한다. "
+                "'입니다', '습니다' 같은 합쇼체는 사용하지 않는다. "
                 "각 metric의 phrase를 그대로 활용해 자연스럽게 묶는다. "
                 "카테고리마다 반드시 한 문장만 작성한다. "
                 "각 phrase의 대상(CCTV, 침수 피해, 버스, 지하철, 시설, 연령대 등)을 "
                 "생략하지 않고 모든 입력 phrase의 의미를 포함한다. "
-                "중간 절은 '이며', '이고', '지만' 같은 연결어미로 이어 쓰고, "
-                "'입니다'는 문장 마지막에만 한 번 사용한다. "
+                "중간 절은 '이고', '하며', '하지만' 같은 연결어미로 이어 쓰고, "
+                "'이에요', '예요', '해요' 같은 종결어미는 문장 마지막에만 쓴다. "
                 "둘 이상의 대상에 같은 평가 표현을 쓸 때는 평가를 반복하지 말고 "
                 "대상을 'A와/과 B'로 묶어 한 번만 서술한다. "
-                "'입니다고', '입니다와', '입니다,' 같은 표현은 사용하지 않는다. "
+                "'이에요고', '예요와', '해요,' 같은 표현은 사용하지 않는다. "
                 "응답은 지정 JSON 스키마만 반환한다.\n"
                 f"region_name={region_payload['region_name']}\n"
                 f"input={json.dumps(category_input, ensure_ascii=False)}"
@@ -590,37 +604,41 @@ class GeminiSummaryService:
         }[metric["level"]]
 
     @staticmethod
-    def _metric_phrase(metric_key: str, level: str, is_zero: bool) -> str:
+    def _metric_phrase(
+        metric_key: str,
+        level: str,
+        is_zero: bool,
+    ) -> str:
         high = level in {"very_high", "high"}
         low = level in {"very_low", "low"}
 
         if metric_key == "cctv_count":
             if high:
-                return "CCTV가 잘 갖춰진 편입니다."
+                return "CCTV가 잘 갖춰진 편이에요."
             if low:
-                return "CCTV가 다소 부족한 편입니다."
-            return "CCTV가 많지는 않지만 치안에 문제가 될 정도는 아닙니다."
+                return "CCTV가 다소 부족한 편이에요."
+            return "CCTV 개수는 보통 수준이에요."
 
         if metric_key == "flood_event_count":
             if is_zero or low:
-                return "침수 피해가 드문 편입니다."
+                return "침수 피해가 드문 편이에요."
             if high:
-                return "침수 피해에 주의가 필요합니다."
-            return "침수 피해는 거의 없습니다."
+                return "침수 피해에 주의가 필요해요."
+            return "침수 피해는 보통 수준이에요."
 
         if metric_key == "noise_construction_site_count":
             if is_zero or low:
-                return "대규모 공사의 영향을 덜 받는 지역입니다."
+                return "대규모 공사의 영향을 덜 받는 지역이에요."
             if high:
-                return "대규모 공사의 영향을 받기 쉬운 지역입니다."
-            return "대규모 공사의 영향은 평범한 수준입니다."
+                return "대규모 공사의 영향을 받기 쉬운 지역이에요."
+            return "대규모 공사의 영향은 평범한 수준이에요."
 
         if metric_key == "noise_complaint_count":
             if high:
-                return "소음과 관련된 불편이 자주 나타나는 편입니다."
+                return "소음과 관련된 불편이 자주 나타나는 편이에요."
             if low:
-                return "소음과 관련된 불편이 적은 편입니다."
-            return "소음과 관련된 사소한 불편이 있을 수 있습니다."
+                return "소음과 관련된 불편이 적은 편이에요."
+            return "소음과 관련된 사소한 불편이 있을 수 있어요."
 
         facility_phrases = {
             "restaurant_count": "식당",
@@ -631,27 +649,24 @@ class GeminiSummaryService:
         facility = facility_phrases.get(metric_key)
         if facility is not None:
             if high:
-                return f"{facility}이 잘 갖춰진 편입니다."
+                return f"{facility}이 잘 갖춰진 편이에요."
             if low:
-                return f"{facility}이 다소 부족한 편입니다."
-            return (
-                f"{facility}이 많지는 않지만 생활에서 불편을 만들지 않는 "
-                "정도입니다."
-            )
+                return f"{facility}이 다소 부족한 편이에요."
+            return f"{facility}은 보통 수준이에요."
 
         if metric_key == "commute_bus_passenger_density":
             if high:
-                return "출퇴근 시간대 버스 이용객이 많은 편입니다."
+                return "출퇴근 시간대 버스 이용객이 많은 편이에요."
             if low:
-                return "출퇴근 시간대 버스 이용객이 비교적 적은 편입니다."
-            return "출퇴근 시간대 버스 이용객이 타 동에 비해 적당합니다."
+                return "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요."
+            return "출퇴근 시간대 버스 이용객은 보통 수준이에요."
 
         if metric_key == "subway_accessibility_score":
             if high:
-                return "지하철 접근성이 좋은 편입니다."
+                return "지하철 접근성이 좋은 편이에요."
             if low:
-                return "지하철 이용이 다소 제한적인 지역입니다."
-            return "지하철 접근성은 평범한 수준입니다."
+                return "지하철 이용이 다소 제한적인 지역이에요."
+            return "지하철 접근성은 보통 수준이에요."
 
         population_phrases = {
             "population_age_under_20_ratio": ("20세 미만이", "20세 미만"),
@@ -666,10 +681,10 @@ class GeminiSummaryService:
         if population is not None:
             subject, label = population
             if high:
-                return f"{subject} 많이 거주하는 편입니다."
+                return f"{subject} 많이 거주하는 편이에요."
             if low:
-                return f"{subject} 적게 거주하는 편입니다."
-            return f"{label} 거주자는 다른 지역과 비슷한 편입니다."
+                return f"{subject} 적게 거주하는 편이에요."
+            return f"{label} 거주 분포는 보통 수준이에요."
 
         raise ValueError(f"지원하지 않는 요약 metric입니다: {metric_key}")
 
@@ -752,13 +767,23 @@ class GeminiSummaryService:
         else:
             best_gap = worst_gap = 0
 
+        additive_sentence = None
+        focus_subject = None
         if len(regions) == 3 and best_gap > worst_gap:
             focus_region = best_regions[0]
+            focus_subject = focus_region
             sentence = cls._difference_sentence(
                 category_key,
                 focus_region,
                 "다른 두 동에 비해",
                 weaker=False,
+            )
+            additive_sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                "다른 두 동에 비해",
+                weaker=False,
+                additive=True,
             )
             comparison_group = [name for name, _ in positions if name != focus_region]
         elif (
@@ -768,13 +793,21 @@ class GeminiSummaryService:
         ):
             focus_region = worst_regions[0]
             comparison_group = [name for name, _ in positions if name != focus_region]
+            focus_subject = f"{comparison_group[0]}과 {comparison_group[1]}"
             sentence = cls._stronger_group_sentence(
                 category_key,
                 focus_region,
                 comparison_group,
             )
+            additive_sentence = cls._stronger_group_sentence(
+                category_key,
+                focus_region,
+                comparison_group,
+                additive=True,
+            )
         elif len(worst_regions) == 1 and len(regions) == 3:
             focus_region = worst_regions[0]
+            focus_subject = focus_region
             comparison_group = [name for name, _ in positions if name != focus_region]
             sentence = cls._difference_sentence(
                 category_key,
@@ -782,17 +815,34 @@ class GeminiSummaryService:
                 "나머지 동에 비해",
                 weaker=True,
             )
+            additive_sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                "나머지 동에 비해",
+                weaker=True,
+                additive=True,
+            )
         elif len(worst_regions) == 1:
             focus_region = best_regions[0]
+            focus_subject = focus_region
             comparison_group = worst_regions
+            relation = f"{worst_regions[0]}에 비해"
             sentence = cls._difference_sentence(
                 category_key,
                 focus_region,
-                f"{worst_regions[0]}에 비해",
+                relation,
                 weaker=False,
+            )
+            additive_sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                relation,
+                weaker=False,
+                additive=True,
             )
         else:
             focus_region = best_regions[0]
+            focus_subject = focus_region
             comparison_group = worst_regions
             relation = (
                 f"{worst_regions[0]}에 비해"
@@ -805,6 +855,13 @@ class GeminiSummaryService:
                 relation,
                 weaker=False,
             )
+            additive_sentence = cls._difference_sentence(
+                category_key,
+                focus_region,
+                relation,
+                weaker=False,
+                additive=True,
+            )
 
         context_sentence = None
         if len(comparison_group) == 2 and category_key != "convenience":
@@ -815,13 +872,15 @@ class GeminiSummaryService:
                 "traffic": "출퇴근 시간대 버스 이용 측면",
             }[category_key]
             context_sentence = (
-                f"{region_group} {category_label}에서 비슷한 편입니다."
+                f"{region_group} {category_label}에서 비슷한 편이에요."
             )
 
         return {
             "category_key": category_key,
+            "focus_subject": focus_subject,
             "context_sentence": context_sentence,
             "sentence": sentence,
+            "additive_sentence": additive_sentence,
             "common_sentences": cls._common_category_sentences(regions),
         }
 
@@ -831,13 +890,31 @@ class GeminiSummaryService:
         category_key: str,
         weaker_region: str,
         stronger_regions: list[str],
+        additive: bool = False,
     ) -> str:
         phrases = {
-            "safety": "안전 측면에서 양호합니다.",
-            "convenience": "생활 편의시설 접근성이 좋습니다.",
-            "noise": "소음 부담이 적은 편입니다.",
-            "traffic": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+            "safety": "안전 측면에서 양호해요.",
+            "convenience": "생활 편의시설 접근성이 좋아요.",
+            "noise": "소음 부담이 적은 편이에요.",
+            "traffic": "출퇴근 시간대 버스 이용이 활발한 편이에요.",
         }
+        if additive:
+            additive_phrases = {
+                "safety": "안전 측면에서도",
+                "convenience": "생활 편의시설 접근성도",
+                "noise": "소음 부담도",
+                "traffic": "출퇴근 시간대 버스 이용도",
+            }
+            predicate = {
+                "safety": "양호해요.",
+                "convenience": "좋아요.",
+                "noise": "적은 편이에요.",
+                "traffic": "활발한 편이에요.",
+            }
+            return (
+                f"{additive_phrases[category_key]} {weaker_region}보다 "
+                f"{predicate[category_key]}"
+            )
         return (
             f"{weaker_region}에 비해 {stronger_regions[0]}과 "
             f"{stronger_regions[1]}은 {phrases[category_key]}"
@@ -884,41 +961,41 @@ class GeminiSummaryService:
         low = level in {"very_low", "low"}
         phrases = {
             "convenience": (
-                ("생활 편의시설 접근성이 좋고", "생활 편의시설 접근성이 좋습니다."),
+                ("생활 편의시설 접근성이 좋고", "생활 편의시설 접근성이 좋아요."),
                 (
-                    "생활 편의시설 접근성은 평범한 수준이며",
-                    "생활 편의시설 접근성은 평범한 수준입니다.",
+                    "생활 편의시설은 보통 수준이며",
+                    "생활 편의시설은 보통 수준이에요.",
                 ),
                 (
                     "생활 편의시설이 다소 부족하고",
-                    "생활 편의시설이 다소 부족합니다.",
+                    "생활 편의시설이 다소 부족해요.",
                 ),
             ),
             "safety": (
-                ("안전 측면에서 양호하고", "안전 측면에서 양호한 편입니다."),
-                ("안전은 평범한 수준이며", "안전은 평범한 수준입니다."),
-                ("안전에 주의가 필요하고", "안전에 주의가 필요합니다."),
+                ("안전 측면에서 양호하고", "안전 측면에서 양호한 편이에요."),
+                ("안전은 보통 수준이며", "안전은 보통 수준이에요."),
+                ("안전에 주의가 필요하고", "안전에 주의가 필요해요."),
             ),
             "noise": (
-                ("소음 부담이 적고", "소음 부담이 적은 편입니다."),
+                ("소음 부담이 적고", "소음 부담이 적은 편이에요."),
                 (
-                    "소음 부담은 평범한 수준이며",
-                    "소음 부담은 평범한 수준입니다.",
+                    "소음 부담은 평범한 수준이고",
+                    "소음 부담은 평범한 수준이에요.",
                 ),
-                ("소음에 주의가 필요하고", "소음에 주의가 필요합니다."),
+                ("소음에 주의가 필요하고", "소음에 주의가 필요해요."),
             ),
             "traffic": (
                 (
                     "출퇴근 시간대 버스 이용이 활발하고",
-                    "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+                    "출퇴근 시간대 버스 이용이 활발한 편이에요.",
                 ),
                 (
-                    "출퇴근 시간대 버스 이용도 평범한 수준이며",
-                    "출퇴근 시간대 버스 이용도 평범한 수준입니다.",
+                    "출퇴근 시간대 버스 이용객은 보통 수준이며",
+                    "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
                 ),
                 (
                     "출퇴근 시간대 버스 이용이 비교적 적고",
-                    "출퇴근 시간대 버스 이용이 비교적 적은 편입니다.",
+                    "출퇴근 시간대 버스 이용이 비교적 적은 편이에요.",
                 ),
             ),
         }
@@ -935,25 +1012,55 @@ class GeminiSummaryService:
         region_name: str,
         relation: str,
         weaker: bool,
+        additive: bool = False,
     ) -> str:
         phrases = {
             "safety": (
-                "안전에 조금 더 주의가 필요합니다.",
-                "안전 측면에서 상대적으로 양호한 편입니다.",
+                "안전에 조금 더 주의가 필요해요.",
+                "안전 측면에서 상대적으로 양호한 편이에요.",
             ),
             "convenience": (
-                "생활 편의시설이 상대적으로 부족합니다.",
-                "생활 편의시설 접근성이 좋습니다.",
+                "생활 편의시설이 상대적으로 부족해요.",
+                "생활 편의시설 접근성이 좋아요.",
             ),
             "noise": (
-                "소음에 조금 더 주의가 필요합니다.",
-                "소음 부담이 상대적으로 적은 편입니다.",
+                "소음에 조금 더 주의가 필요해요.",
+                "소음 부담이 상대적으로 적은 편이에요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용이 상대적으로 적은 편입니다.",
-                "출퇴근 시간대 버스 이용이 상대적으로 활발한 편입니다.",
+                "출퇴근 시간대 버스 이용이 상대적으로 적은 편이에요.",
+                "출퇴근 시간대 버스 이용이 상대적으로 활발한 편이에요.",
             ),
         }
+        if additive:
+            subject = {
+                "safety": "안전 측면에서도",
+                "convenience": (
+                    "생활 편의시설도" if weaker else "생활 편의시설 접근성도"
+                ),
+                "noise": "소음 측면에서도" if weaker else "소음 부담도",
+                "traffic": "출퇴근 시간대 버스 이용도",
+            }[category_key]
+            predicate = {
+                "safety": (
+                    "조금 더 주의가 필요해요.",
+                    "상대적으로 양호한 편이에요.",
+                ),
+                "convenience": (
+                    "상대적으로 부족해요.",
+                    "좋아요.",
+                ),
+                "noise": (
+                    "조금 더 주의가 필요해요.",
+                    "상대적으로 적은 편이에요.",
+                ),
+                "traffic": (
+                    "상대적으로 적은 편이에요.",
+                    "상대적으로 활발한 편이에요.",
+                ),
+            }[category_key][0 if weaker else 1]
+            comparative = relation.removesuffix("에 비해") + "보다"
+            return f"{subject} {comparative} {predicate}"
         phrase = phrases[category_key][0 if weaker else 1]
         return f"{region_name}은 {relation} {phrase}"
 
@@ -976,24 +1083,24 @@ class GeminiSummaryService:
 
         phrases = {
             "convenience": (
-                "생활 편의시설 접근성이 좋습니다.",
-                "생활 편의시설 접근성은 평범한 수준입니다.",
-                "생활 편의시설이 다소 부족합니다.",
+                "생활 편의시설 접근성이 좋아요.",
+                "생활 편의시설은 보통 수준이에요.",
+                "생활 편의시설이 다소 부족해요.",
             ),
             "safety": (
-                "안전 측면에서 양호한 편입니다.",
-                "안전 측면은 평범한 수준입니다.",
-                "안전에 주의가 필요합니다.",
+                "안전 측면에서 양호한 편이에요.",
+                "안전 측면은 보통 수준이에요.",
+                "안전에 주의가 필요해요.",
             ),
             "noise": (
-                "소음 부담이 적은 편입니다.",
-                "소음 부담은 평범한 수준입니다.",
-                "소음에 주의가 필요합니다.",
+                "소음 부담이 적은 편이에요.",
+                "소음 부담은 평범한 수준이에요.",
+                "소음에 주의가 필요해요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용이 활발한 편입니다.",
-                "출퇴근 시간대 버스 이용은 평범한 수준입니다.",
-                "출퇴근 시간대 버스 이용이 비교적 적은 편입니다.",
+                "출퇴근 시간대 버스 이용이 활발한 편이에요.",
+                "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
+                "출퇴근 시간대 버스 이용이 비교적 적은 편이에요.",
             ),
         }
         positive, average, caution = phrases[category_key]
@@ -1021,6 +1128,8 @@ class GeminiSummaryService:
             "입니다" in summary and not summary.endswith("입니다.")
         ):
             violations.append("종결어미 '입니다'를 중간 절에 사용")
+        if re.search(r"(?:이에요|예요|해요)(?:고|와|과|,)", summary):
+            violations.append("해요체 종결어미를 중간 절에 사용")
         if "이며 같이 " in summary:
             violations.append("부자연스러운 연결어 '같이' 사용")
         for region_name in required_region_names or []:
@@ -1055,7 +1164,7 @@ class GeminiSummaryService:
         for phrase in metric_phrases or []:
             match = re.fullmatch(
                 r"(?P<subject>.+?)(?P<particle>은|는|이|가) "
-                r"(?P<predicate>.+)입니다\.",
+                r"(?P<predicate>.+?)(?:입니다|이에요|예요)\.",
                 phrase.strip(),
             )
             if match is None:
@@ -1065,6 +1174,8 @@ class GeminiSummaryService:
             )
 
         for predicate, subjects in predicate_subjects.items():
+            if predicate == "보통 수준":
+                continue
             if len(subjects) < 2:
                 continue
             occurrences = []
@@ -1122,19 +1233,32 @@ class GeminiSummaryService:
 
     @classmethod
     def compose_demographics_summary(cls, metric_phrases: list[str]) -> str:
-        selected = metric_phrases[: cls.MAX_SUMMARY_METRICS]
-        if not selected:
-            return cls.BALANCED_DEMOGRAPHICS_SUMMARY
-        if len(selected) == 1:
-            return selected[0]
-        first = selected[0]
-        if not first.endswith("입니다."):
-            raise ValueError("인구 특성 문장 형식이 올바르지 않습니다.")
-        combined = f"{first.removesuffix('입니다.')}이며 {selected[1]}"
-        return cls.repair_summary_grammar(
-            combined,
-            metric_phrases=selected,
+        age_phrases = [
+            phrase
+            for phrase in metric_phrases
+            if "외국인" not in phrase
+        ][: cls.MAX_SUMMARY_METRICS]
+        foreign_phrase = next(
+            (phrase for phrase in metric_phrases if "외국인" in phrase),
+            None,
         )
+        if not age_phrases and foreign_phrase is None:
+            return cls.BALANCED_DEMOGRAPHICS_SUMMARY
+        if len(age_phrases) == 2:
+            first = age_phrases[0]
+            combined = f"{cls._as_connected_clause(first)} {age_phrases[1]}"
+            age_summary = cls.repair_summary_grammar(
+                combined,
+                metric_phrases=age_phrases,
+            )
+        elif age_phrases:
+            age_summary = age_phrases[0]
+        else:
+            age_summary = cls.BALANCED_DEMOGRAPHICS_SUMMARY
+
+        if foreign_phrase is None:
+            return age_summary
+        return f"{age_summary} {foreign_phrase}"
 
     @classmethod
     def compose_category_summary(
@@ -1174,13 +1298,16 @@ class GeminiSummaryService:
             and all(metric["level"] == "average" for metric in selected)
         ):
             return (
-                "침수 피해는 거의 없습니다, CCTV가 많지는 않지만 "
-                "치안에 문제가 될 정도는 아닙니다."
+                "침수 피해는 보통 수준이며 CCTV 개수는 보통 수준이에요."
             )
         phrases = [metric["phrase"] for metric in selected]
         if len(phrases) == 1:
             return phrases[0]
-        combined = f"{cls._as_connected_clause(phrases[0])} {phrases[1]}"
+        separator = ", " if category_key == "convenience" else " "
+        combined = (
+            f"{cls._as_connected_clause(phrases[0])}"
+            f"{separator}{phrases[1]}"
+        )
         return cls.repair_summary_grammar(
             combined,
             metric_phrases=phrases,
@@ -1189,6 +1316,14 @@ class GeminiSummaryService:
     @staticmethod
     def _as_connected_clause(phrase: str) -> str:
         endings = (
+            ("보통 수준이에요.", "보통 수준이며"),
+            ("아니에요.", "아니지만"),
+            ("있어요.", "있고"),
+            ("없어요.", "없고"),
+            ("필요해요.", "필요하고"),
+            ("해요.", "하고"),
+            ("이에요.", "이고"),
+            ("예요.", "이고"),
             ("아닙니다.", "아니며"),
             ("있습니다.", "있으며"),
             ("없습니다.", "없으며"),
@@ -1211,30 +1346,54 @@ class GeminiSummaryService:
             for _, metric in candidates
             if metric["metric_key"] in cls.AGE_METRIC_KEYS
         ]
-        if not age_metrics or all(
+        selected = []
+        if age_metrics and not all(
             metric["level"] == "average" for metric in age_metrics
         ):
-            return []
-        highest = max(age_metrics, key=lambda metric: metric["display_value"])
-        lowest = min(age_metrics, key=lambda metric: metric["display_value"])
-        if highest["metric_key"] == lowest["metric_key"]:
-            return []
+            highest = max(age_metrics, key=lambda metric: metric["display_value"])
+            lowest = min(age_metrics, key=lambda metric: metric["display_value"])
+            if highest["metric_key"] != lowest["metric_key"]:
+                high_summary_metric = dict(highest)
+                high_summary_metric["level"] = "high"
+                high_summary_metric["phrase"] = cls._metric_phrase(
+                    metric_key=highest["metric_key"],
+                    level="high",
+                    is_zero=highest["is_zero"],
+                )
+                low_summary_metric = dict(lowest)
+                low_summary_metric["level"] = "low"
+                low_summary_metric["phrase"] = cls._metric_phrase(
+                    metric_key=lowest["metric_key"],
+                    level="low",
+                    is_zero=lowest["is_zero"],
+                )
+                selected.extend([high_summary_metric, low_summary_metric])
 
-        high_summary_metric = dict(highest)
-        high_summary_metric["level"] = "high"
-        high_summary_metric["phrase"] = cls._metric_phrase(
-            metric_key=highest["metric_key"],
-            level="high",
-            is_zero=highest["is_zero"],
+        foreign_metric = next(
+            (
+                metric
+                for _, metric in candidates
+                if metric["metric_key"] == "population_foreign_ratio"
+            ),
+            None,
         )
-        low_summary_metric = dict(lowest)
-        low_summary_metric["level"] = "low"
-        low_summary_metric["phrase"] = cls._metric_phrase(
-            metric_key=lowest["metric_key"],
-            level="low",
-            is_zero=lowest["is_zero"],
-        )
-        return [high_summary_metric, low_summary_metric]
+        if foreign_metric is not None:
+            rounded_ratio = round_population_ratio(foreign_metric["display_value"])
+            foreign_phrase = cls._foreign_resident_phrase(rounded_ratio)
+            if foreign_phrase is not None:
+                foreign_summary_metric = dict(foreign_metric)
+                foreign_summary_metric["display_value"] = float(rounded_ratio)
+                foreign_summary_metric["phrase"] = foreign_phrase
+                selected.append(foreign_summary_metric)
+        return selected
+
+    @staticmethod
+    def _foreign_resident_phrase(foreign_ratio: Decimal) -> str | None:
+        if foreign_ratio < Decimal("1.0"):
+            return None
+        if foreign_ratio < Decimal("3.0"):
+            return "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요."
+        return "다른 지역에 비해 외국인이 많이 거주하는 편이에요."
 
     @staticmethod
     def _comparison_mentioned_metrics(
