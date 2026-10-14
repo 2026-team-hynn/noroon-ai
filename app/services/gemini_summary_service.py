@@ -370,13 +370,15 @@ class GeminiSummaryService:
                         for item in category_input
                     }
                     for summary_item in output.summaries:
-                        summary_item.summary = self.compose_category_summary(
+                        selected_metrics = metrics_by_category.get(
                             summary_item.category_key,
-                            metrics_by_category.get(
-                                summary_item.category_key,
-                                [],
-                            ),
+                            [],
                         )
+                        if selected_metrics:
+                            summary_item.summary = self.compose_category_summary(
+                                summary_item.category_key,
+                                selected_metrics,
+                            )
                 except Exception as exc:
                     if attempt == self.MAX_RETRY_COUNT - 1:
                         raise GeminiSummaryError(
