@@ -119,41 +119,6 @@ def test_analysis_summary_endpoint_rejects_housing_category() -> None:
     assert response.status_code == 422
 
 
-def test_analysis_summary_export_endpoint_returns_all_regions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        AnalysisSummaryService,
-        "export_region_summaries",
-        lambda self, db: {
-            "summary_version": "summary-rules-v1",
-            "data_version": "2026.10-percentile-v3",
-            "total_count": 1,
-            "regions": [
-                {
-                    "region_code": "1111010200",
-                    "region_name": "신교동",
-                    "summaries": {
-                        "noise": {
-                            "summary": "소음과 관련된 불편이 적은 편이에요.",
-                            "mentioned_metrics": ["noise_complaint_count"],
-                            "data_warning": False,
-                        }
-                    },
-                    "data_warning": False,
-                }
-            ],
-        },
-    )
-
-    with TestClient(app) as client:
-        response = client.get("/api/v1/regions/analysis-summaries/export")
-
-    assert response.status_code == 200
-    assert response.json()["total_count"] == 1
-    assert response.json()["regions"][0]["region_name"] == "신교동"
-
-
 def test_comparison_summary_endpoint_requires_two_or_three_regions() -> None:
     with TestClient(app) as client:
         response = client.post(

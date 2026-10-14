@@ -3,7 +3,6 @@ import re
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.region import Region
 from app.services.gemini_summary_service import GeminiSummaryService
 
 
@@ -337,39 +336,6 @@ class AnalysisSummaryService:
             "data_warning": any(
                 item["analysis"]["data_warning"] for item in comparison_regions
             ),
-        }
-
-    def export_region_summaries(self, db: Session) -> dict:
-        region_codes = [
-            code
-            for (code,) in db.query(Region.region_code)
-            .filter(Region.sido_code == "11")
-            .order_by(Region.region_code.asc())
-            .all()
-        ]
-        if not region_codes:
-            raise AnalysisSummaryDataError("요약을 생성할 지역이 없습니다.")
-
-        composed = self.composer.build(db, region_codes)
-        regions = [
-            {
-                "region_code": analysis["region_code"],
-                "region_name": analysis["region_name"],
-                "summaries": {
-                    category_key: self._public_summary(
-                        analysis["summaries_json"][category_key]
-                    )
-                    for category_key in self.CATEGORY_KEYS
-                },
-                "data_warning": analysis["data_warning"],
-            }
-            for analysis in composed["analyses"]
-        ]
-        return {
-            "summary_version": settings.SUMMARY_RULE_VERSION,
-            "data_version": composed["calculation_version"],
-            "total_count": len(regions),
-            "regions": regions,
         }
 
     @classmethod

@@ -202,20 +202,6 @@ class RegionCategorySummaryResponse(BaseModel):
     data_warning: bool
 
 
-class RegionAnalysisSummaryExportItem(BaseModel):
-    region_code: str
-    region_name: str
-    summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
-    data_warning: bool
-
-
-class RegionAnalysisSummaryExportResponse(BaseModel):
-    summary_version: str
-    data_version: str
-    total_count: int
-    regions: list[RegionAnalysisSummaryExportItem]
-
-
 # ==================================================
 # Housing Visualization
 # ==================================================

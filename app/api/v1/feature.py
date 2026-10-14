@@ -88,7 +88,6 @@ from app.schemas.feature import (
 from app.schemas.feature import (
     LegacyRegionCategorySummaryRequest,
     LegacyRegionCategorySummaryResponse,
-    RegionAnalysisSummaryExportResponse,
     RegionCategorySummaryRequest,
     RegionCategorySummaryResponse,
 )
@@ -210,21 +209,6 @@ def create_region_category_ai_summary(
         data_version=result["data_version"],
         summaries=summaries,
     )
-
-
-@router.get(
-    "/analysis-summaries/export",
-    response_model=RegionAnalysisSummaryExportResponse,
-)
-def export_region_analysis_summaries(
-    db: Session = Depends(get_db),
-):
-    try:
-        result = AnalysisSummaryService().export_region_summaries(db=db)
-    except AnalysisSummaryDataError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    return RegionAnalysisSummaryExportResponse(**result)
 
 
 @router.post(

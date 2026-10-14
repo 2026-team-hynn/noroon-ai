@@ -349,66 +349,7 @@ Content-Type: application/json
 
 ---
 
-## 6. 전체 지역 카테고리 요약 내보내기
-
-### `GET /api/v1/regions/analysis-summaries/export`
-
-BE 초기 적재 또는 일괄 갱신을 위해 서울시 전체 법정동의 카테고리 요약을 한 번에
-반환합니다. 응답 문장은 요청 시 생성되며 AI 서버 DB에 따로 저장되지 않습니다.
-
-## Request
-
-### Headers
-```yaml
-Content-Type: application/json
-```
-
-### Parameters
-
-### Query / Path
-
-| 이름 | 위치 | 타입 | 필수 | 설명 |
-| --- | --- | --- | --- | --- |
-| - | - | - | - | - |
-
-### Body
-```json
-{}
-```
-
----
-
-## Responses
-
-### 200 OK
-```json
-{
-  "summary_version": "summary-rules-v1",
-  "data_version": "2026.10-percentile-v3",
-  "total_count": 467,
-  "regions": [
-    {
-      "region_code": "1111010200",
-      "region_name": "신교동",
-      "summaries": {
-        "noise": {
-          "summary": "대규모 공사의 영향을 덜 받는 지역이고 소음과 관련된 불편이 적은 편이에요.",
-          "mentioned_metrics": [
-            "noise_construction_site_count",
-            "noise_complaint_count"
-          ],
-          "data_warning": false
-        }
-      },
-      "data_warning": false
-    }
-  ]
-}
-```
-
----
-
-## 7. 전체 법정동 코드 조회
+## 6. 전체 법정동 코드 조회
 
 ### `GET /api/v1/regions`
 
