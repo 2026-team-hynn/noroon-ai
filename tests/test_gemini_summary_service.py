@@ -8,8 +8,8 @@ from app.services.gemini_summary_service import (
     GeminiSummaryError,
     GeminiSummaryService,
 )
-from app.services.analysis_summary_snapshot_service import (
-    AnalysisSummarySnapshotService,
+from app.services.analysis_summary_service import (
+    AnalysisSummaryService,
 )
 from app.services.population_value_formatter import round_population_ratio
 from fastapi.testclient import TestClient
@@ -47,12 +47,12 @@ def test_category_summary_endpoint_supports_selected_categories(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        AnalysisSummarySnapshotService,
+        AnalysisSummaryService,
         "get_region_summaries",
         lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "테스트동",
-            "snapshot_version": "2026.10-summary-v1",
+            "summary_version": "summary-rules-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "traffic": {
@@ -80,12 +80,12 @@ def test_analysis_summary_endpoint_uses_region_path_and_category_map(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        AnalysisSummarySnapshotService,
+        AnalysisSummaryService,
         "get_region_summaries",
         lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "신교동",
-            "snapshot_version": "2026.10-summary-v1",
+            "summary_version": "summary-rules-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "noise": {
@@ -119,6 +119,41 @@ def test_analysis_summary_endpoint_rejects_housing_category() -> None:
     assert response.status_code == 422
 
 
+def test_analysis_summary_export_endpoint_returns_all_regions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        AnalysisSummaryService,
+        "export_region_summaries",
+        lambda self, db: {
+            "summary_version": "summary-rules-v1",
+            "data_version": "2026.10-percentile-v3",
+            "total_count": 1,
+            "regions": [
+                {
+                    "region_code": "1111010200",
+                    "region_name": "신교동",
+                    "summaries": {
+                        "noise": {
+                            "summary": "소음과 관련된 불편이 적은 편이에요.",
+                            "mentioned_metrics": ["noise_complaint_count"],
+                            "data_warning": False,
+                        }
+                    },
+                    "data_warning": False,
+                }
+            ],
+        },
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/regions/analysis-summaries/export")
+
+    assert response.status_code == 200
+    assert response.json()["total_count"] == 1
+    assert response.json()["regions"][0]["region_name"] == "신교동"
+
+
 def test_comparison_summary_endpoint_requires_two_or_three_regions() -> None:
     with TestClient(app) as client:
         response = client.post(
@@ -133,12 +168,13 @@ def test_comparison_summary_endpoint_has_explicit_response_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        AnalysisSummarySnapshotService,
+        AnalysisSummaryService,
         "build_comparison",
         lambda self, db, region_codes: {
             "summary_type": "comparison",
             "region_codes": region_codes,
-            "snapshot_version": "2026.10-summary-v1",
+            "summary_version": "summary-rules-v1",
+            "data_version": "2026.10-percentile-v3",
             "summary": "두 지역을 비교한 요약입니다.",
             "mentioned_metrics": ["cctv_count"],
             "data_warning": False,
@@ -155,7 +191,8 @@ def test_comparison_summary_endpoint_has_explicit_response_shape(
     assert response.status_code == 200
     assert response.json()["summary_type"] == "comparison"
     assert response.json()["region_codes"] == region_codes
-    assert response.json()["snapshot_version"] == "2026.10-summary-v1"
+    assert response.json()["summary_version"] == "summary-rules-v1"
+    assert response.json()["data_version"] == "2026.10-percentile-v3"
 
 
 def test_metric_display_names_are_normalized_to_metric_keys() -> None:

@@ -166,11 +166,13 @@ Content-Type: application/json
 
 ---
 
-## 4. Snapshot 기반 지역 비교 요약
+## 4. 지역 비교 요약
 
 ### `POST /api/v1/regions/comparison-summary`
 
-미리 생성된 법정동별 분석 요약 snapshot 2~3개에 서버 비교 규칙을 적용합니다.
+최신 metric percentile 데이터로 법정동별 단일 요약을 메모리에서 조합한 뒤
+2~3개 지역에 서버 비교 규칙을 적용합니다. AI 서버에 요약 문장을 저장하지
+않습니다.
 `summary`는 핵심 비교, 공통 특성, 빈 줄, 입력 순서대로 정렬한 동별 종합 문단으로
 구성됩니다. 실시간 Gemini 호출과 주거비 비교는 사용하지 않습니다. 기존
 `POST /api/v1/regions/ai-summary`는 하위 호환을 위해 유지하지만 deprecated
@@ -211,7 +213,8 @@ Content-Type: application/json
 {
   "summary_type": "comparison",
   "region_codes": ["1111010100", "1111010200", "1111011500"],
-  "snapshot_version": "2026.10-summary-v14",
+  "summary_version": "summary-rules-v1",
+  "data_version": "2026.10-percentile-v3",
   "summary": "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용이 활발한 편이고 생활 편의시설 접근성도 좋은 편이에요.\n세 동 모두 대규모 공사의 영향을 덜 받고 소음과 관련된 불편이 적은 편이에요.\n\n청운동은 생활 편의시설과 여가·교육시설이 다소 부족한 편이에요.\n신교동은 생활 편의시설과 의료시설이 다소 부족한 편이에요.\n사직동은 생활 편의시설과 여가·교육시설이 보통 수준이에요.",
   "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score", "convenience_facility_count"],
   "data_warning": false
@@ -222,7 +225,8 @@ Content-Type: application/json
 | --- | --- | --- |
 | summary_type | string | 항상 `comparison` |
 | region_codes | string[] | 비교한 법정동 코드 |
-| snapshot_version | string | 비교에 사용한 단일 요약 snapshot 버전 |
+| summary_version | string | 문장 조합 규칙 버전 |
+| data_version | string | 문장 생성에 사용한 percentile 데이터 버전 |
 | summary | string | 핵심 비교와 공통 특성은 `\n`, 공통 특성과 동별 문단은 `\n\n`, 동별 문단 사이는 `\n`으로 구분한 종합 비교 문장 |
 | mentioned_metrics | string[] | 요약에 활용된 지표 키 |
 | data_warning | boolean | 일부 데이터가 없거나 주의가 필요한 경우 `true` |
@@ -251,10 +255,10 @@ Content-Type: application/json
 }
 ```
 
-#### 503 Service Unavailable
+#### 503 Service Unavailable — 요약 입력 데이터 누락
 ```json
 {
-  "detail": "일부 지역의 활성 분석 요약 snapshot이 없습니다."
+  "detail": "1111010200의 traffic metric 정보를 찾을 수 없습니다."
 }
 ```
 
@@ -264,7 +268,12 @@ Content-Type: application/json
 
 ### `POST /api/v1/regions/{region_code}/analysis-summaries`
 
-동 1개의 소음·안전·생활편의·교통·인구 요약을 활성 snapshot에서 조회해 카테고리 키별 객체로 반환합니다. 실시간 Gemini 호출과 주거비 문장 생성은 사용하지 않습니다. `traffic`은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다. 기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만 deprecated 상태입니다.
+동 1개의 최신 metric percentile 데이터로 소음·안전·생활편의·교통·인구
+문장을 요청 시 규칙 기반으로 조합해 반환합니다. AI 서버에 요약 문장을 저장하지
+않고, 실시간 Gemini 호출과 주거비 문장 생성도 사용하지 않습니다. `traffic`은
+출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 각각 독립 metric으로 사용합니다.
+기존 `POST /api/v1/regions/ai-summary/categories`는 하위 호환을 위해 유지하지만
+deprecated 상태입니다.
 
 ## Request
 
@@ -301,7 +310,7 @@ Content-Type: application/json
 {
   "region_code": "1111010200",
   "region_name": "신교동",
-  "snapshot_version": "2026.10-summary-v14",
+  "summary_version": "summary-rules-v1",
   "data_version": "2026.10-percentile-v3",
   "summaries": {
     "traffic": {
@@ -317,7 +326,8 @@ Content-Type: application/json
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `summaries` | object | 카테고리 키로 바로 접근할 수 있는 요약 객체 |
-| `snapshot_version` | string | 응답에 사용한 단일 요약 snapshot 버전 |
+| `summary_version` | string | 문장 조합 규칙 버전 |
+| `data_version` | string | 문장 생성에 사용한 percentile 데이터 버전 |
 | `summaries.{category}.summary` | string | 카테고리 요약 문장 |
 | `summaries.{category}.mentioned_metrics` | string[] | 요약에 사용한 지표 키 |
 | `summaries.{category}.data_warning` | boolean | 해당 카테고리 데이터 주의 여부 |
@@ -332,14 +342,73 @@ Content-Type: application/json
 {"detail":"같은 카테고리를 중복 선택할 수 없습니다."}
 ```
 
-#### 503 Service Unavailable
+#### 503 Service Unavailable — 요약 입력 데이터 누락
 ```json
-{"detail":"활성화된 지역 분석 요약 snapshot이 없습니다."}
+{"detail":"1111010200의 traffic metric 정보를 찾을 수 없습니다."}
 ```
 
 ---
 
-## 6. 전체 법정동 코드 조회
+## 6. 전체 지역 카테고리 요약 내보내기
+
+### `GET /api/v1/regions/analysis-summaries/export`
+
+BE 초기 적재 또는 일괄 갱신을 위해 서울시 전체 법정동의 카테고리 요약을 한 번에
+반환합니다. 응답 문장은 요청 시 생성되며 AI 서버 DB에 따로 저장되지 않습니다.
+
+## Request
+
+### Headers
+```yaml
+Content-Type: application/json
+```
+
+### Parameters
+
+### Query / Path
+
+| 이름 | 위치 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- | --- |
+| - | - | - | - | - |
+
+### Body
+```json
+{}
+```
+
+---
+
+## Responses
+
+### 200 OK
+```json
+{
+  "summary_version": "summary-rules-v1",
+  "data_version": "2026.10-percentile-v3",
+  "total_count": 467,
+  "regions": [
+    {
+      "region_code": "1111010200",
+      "region_name": "신교동",
+      "summaries": {
+        "noise": {
+          "summary": "대규모 공사의 영향을 덜 받는 지역이고 소음과 관련된 불편이 적은 편이에요.",
+          "mentioned_metrics": [
+            "noise_construction_site_count",
+            "noise_complaint_count"
+          ],
+          "data_warning": false
+        }
+      },
+      "data_warning": false
+    }
+  ]
+}
+```
+
+---
+
+## 7. 전체 법정동 코드 조회
 
 ### `GET /api/v1/regions`
 

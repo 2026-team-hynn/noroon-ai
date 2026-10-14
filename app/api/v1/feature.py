@@ -88,12 +88,13 @@ from app.schemas.feature import (
 from app.schemas.feature import (
     LegacyRegionCategorySummaryRequest,
     LegacyRegionCategorySummaryResponse,
+    RegionAnalysisSummaryExportResponse,
     RegionCategorySummaryRequest,
     RegionCategorySummaryResponse,
 )
-from app.services.analysis_summary_snapshot_service import (
-    AnalysisSummarySnapshotError,
-    AnalysisSummarySnapshotService,
+from app.services.analysis_summary_service import (
+    AnalysisSummaryDataError,
+    AnalysisSummaryService,
 )
 from app.services.percentile_service import PercentileService
 
@@ -113,24 +114,24 @@ def create_region_ai_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        service = AnalysisSummarySnapshotService()
+        service = AnalysisSummaryService()
         if len(request.region_codes) == 1:
-            snapshot = service.get_region_summaries(
+            analysis = service.get_region_summaries(
                 db=db,
                 region_code=request.region_codes[0],
             )
             result = {
                 "summary": " ".join(
-                    item["summary"] for item in snapshot["summaries"].values()
+                    item["summary"] for item in analysis["summaries"].values()
                 ),
                 "mentioned_metrics": list(
                     dict.fromkeys(
                         metric_key
-                        for item in snapshot["summaries"].values()
+                        for item in analysis["summaries"].values()
                         for metric_key in item["mentioned_metrics"]
                     )
                 ),
-                "data_warning": snapshot["data_warning"],
+                "data_warning": analysis["data_warning"],
             }
         else:
             result = service.build_comparison(
@@ -139,7 +140,7 @@ def create_region_ai_summary(
             )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except AnalysisSummarySnapshotError as exc:
+    except AnalysisSummaryDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionSummaryResponse(
@@ -171,14 +172,14 @@ def create_region_category_ai_summary(
         for category in requested_categories
     ]
     try:
-        result = AnalysisSummarySnapshotService().get_region_summaries(
+        result = AnalysisSummaryService().get_region_summaries(
             db=db,
             region_code=request.region_code,
             categories=normalized_categories,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except AnalysisSummarySnapshotError as exc:
+    except AnalysisSummaryDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     titles = {
@@ -211,6 +212,21 @@ def create_region_category_ai_summary(
     )
 
 
+@router.get(
+    "/analysis-summaries/export",
+    response_model=RegionAnalysisSummaryExportResponse,
+)
+def export_region_analysis_summaries(
+    db: Session = Depends(get_db),
+):
+    try:
+        result = AnalysisSummaryService().export_region_summaries(db=db)
+    except AnalysisSummaryDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return RegionAnalysisSummaryExportResponse(**result)
+
+
 @router.post(
     "/{region_code}/analysis-summaries",
     response_model=RegionCategorySummaryResponse,
@@ -221,14 +237,14 @@ def create_region_analysis_summaries(
     db: Session = Depends(get_db),
 ):
     try:
-        result = AnalysisSummarySnapshotService().get_region_summaries(
+        result = AnalysisSummaryService().get_region_summaries(
             db=db,
             region_code=region_code,
             categories=request.categories,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except AnalysisSummarySnapshotError as exc:
+    except AnalysisSummaryDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionCategorySummaryResponse(**result)
@@ -243,13 +259,13 @@ def create_region_comparison_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        result = AnalysisSummarySnapshotService().build_comparison(
+        result = AnalysisSummaryService().build_comparison(
             db=db,
             region_codes=request.region_codes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except AnalysisSummarySnapshotError as exc:
+    except AnalysisSummaryDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionComparisonSummaryResponse(**result)

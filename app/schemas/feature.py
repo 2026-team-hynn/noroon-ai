@@ -141,7 +141,8 @@ class RegionComparisonSummaryRequest(BaseModel):
 class RegionComparisonSummaryResponse(BaseModel):
     summary_type: Literal["comparison"] = "comparison"
     region_codes: list[str]
-    snapshot_version: str
+    summary_version: str
+    data_version: str
     summary: str
     mentioned_metrics: list[str]
     data_warning: bool
@@ -195,10 +196,24 @@ class RegionCategorySummaryItem(BaseModel):
 class RegionCategorySummaryResponse(BaseModel):
     region_code: str
     region_name: str
-    snapshot_version: str
+    summary_version: str
     data_version: str
     summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
     data_warning: bool
+
+
+class RegionAnalysisSummaryExportItem(BaseModel):
+    region_code: str
+    region_name: str
+    summaries: dict[AnalysisCategory, RegionCategorySummaryItem]
+    data_warning: bool
+
+
+class RegionAnalysisSummaryExportResponse(BaseModel):
+    summary_version: str
+    data_version: str
+    total_count: int
+    regions: list[RegionAnalysisSummaryExportItem]
 
 
 # ==================================================
