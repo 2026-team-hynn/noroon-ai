@@ -225,13 +225,17 @@ class AnalysisSummarySnapshotService:
             for code in region_codes
         ]
         candidates = self._comparison_candidates(comparison_regions)
+        omit_region_paragraphs = False
         if not candidates:
             metric_sentence = self._metric_fallback_sentence(comparison_regions)
             if metric_sentence is None:
-                raise ValueError("선택한 지역 사이에서 비교할 차이를 찾을 수 없습니다.")
-            sentences = [metric_sentence[0]]
+                sentences = [self._no_difference_sentence(comparison_regions)]
+                mentioned_metrics = []
+                omit_region_paragraphs = True
+            else:
+                sentences = [metric_sentence[0]]
+                mentioned_metrics = [metric_sentence[1]]
             differences = []
-            mentioned_metrics = [metric_sentence[1]]
         else:
             sentences = []
             differences = []
@@ -283,13 +287,17 @@ class AnalysisSummarySnapshotService:
         common_summary, common_categories = self._build_common_summary(
             comparison_regions
         )
-        region_paragraphs = [
-            self._build_region_paragraph(
-                region,
-                common_categories.get(region["region_code"], set()),
-            )
-            for region in comparison_regions
-        ]
+        region_paragraphs = (
+            []
+            if omit_region_paragraphs
+            else [
+                self._build_region_paragraph(
+                    region,
+                    common_categories.get(region["region_code"], set()),
+                )
+                for region in comparison_regions
+            ]
+        )
         summary = self._format_comprehensive_summary(
             core_summary,
             common_summary,
@@ -549,6 +557,8 @@ class AnalysisSummarySnapshotService:
         header = core_summary
         if common_summary is not None:
             header += f"\n{common_summary}"
+        if not region_paragraphs:
+            return header
         return f"{header}\n\n" + "\n".join(region_paragraphs)
 
     @classmethod
@@ -571,6 +581,15 @@ class AnalysisSummarySnapshotService:
             conjunction = GeminiSummaryService._subject_conjunction(region_names[0])
             return f"{region_names[0]}{conjunction} {region_names[1]}"
         return ", ".join(region_names[:-1]) + f", {region_names[-1]}"
+
+    @classmethod
+    def _no_difference_sentence(cls, regions: list[dict]) -> str:
+        region_names = [region["region_name"] for region in regions]
+        joined_names = cls._join_region_names(region_names)
+        return (
+            f"{cls._topic_subject(joined_names)} "
+            "주요 생활 특성이 전반적으로 비슷해요."
+        )
 
     @staticmethod
     def _topic_subject(subject: str) -> str:
