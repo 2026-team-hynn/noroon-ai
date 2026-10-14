@@ -612,6 +612,142 @@ def test_convenience_summary_uses_qualitative_facility_phrases() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("construction_level", "complaint_level", "expected"),
+    [
+        (
+            "low",
+            "high",
+            "대규모 공사의 영향을 덜 받는 지역이지만 "
+            "소음과 관련된 불편이 자주 나타나는 편이에요.",
+        ),
+        (
+            "high",
+            "low",
+            "대규모 공사의 영향을 받기 쉬운 지역이지만 "
+            "소음과 관련된 불편이 적은 편이에요.",
+        ),
+        (
+            "low",
+            "low",
+            "대규모 공사의 영향을 덜 받는 지역이고 "
+            "소음과 관련된 불편이 적은 편이에요.",
+        ),
+        (
+            "high",
+            "high",
+            "대규모 공사의 영향을 받기 쉬운 지역이고 "
+            "소음과 관련된 불편이 자주 나타나는 편이에요.",
+        ),
+    ],
+)
+def test_noise_summary_uses_contrast_only_for_opposite_directions(
+    construction_level: str,
+    complaint_level: str,
+    expected: str,
+) -> None:
+    metrics = [
+        {
+            "metric_key": "noise_construction_site_count",
+            "level": construction_level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "noise_construction_site_count",
+                construction_level,
+                False,
+            ),
+        },
+        {
+            "metric_key": "noise_complaint_count",
+            "level": complaint_level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "noise_complaint_count",
+                complaint_level,
+                False,
+            ),
+        },
+    ]
+
+    assert GeminiSummaryService.compose_category_summary("noise", metrics) == expected
+
+
+def test_average_metric_is_not_treated_as_contrast() -> None:
+    metrics = [
+        {
+            "metric_key": "noise_construction_site_count",
+            "level": "average",
+            "is_zero": False,
+        },
+        {
+            "metric_key": "noise_complaint_count",
+            "level": "high",
+            "is_zero": False,
+        },
+    ]
+
+    assert not GeminiSummaryService._has_contrasting_metrics(metrics)
+
+
+@pytest.mark.parametrize(
+    ("category_key", "metrics", "expected"),
+    [
+        (
+            "safety",
+            [
+                ("cctv_count", "low"),
+                ("flood_event_count", "low"),
+            ],
+            "침수 피해가 드문 편이지만 CCTV가 다소 부족한 편이에요.",
+        ),
+        (
+            "convenience",
+            [
+                ("medical_facility_count", "low"),
+                ("convenience_facility_count", "high"),
+            ],
+            "생활 편의시설이 잘 갖춰진 편이지만, "
+            "의료시설이 다소 부족한 편이에요.",
+        ),
+        (
+            "traffic",
+            [
+                ("subway_accessibility_score", "high"),
+                ("commute_bus_passenger_density", "low"),
+            ],
+            "출퇴근 시간대 버스 이용객이 비교적 적은 편이지만 "
+            "지하철 접근성이 좋은 편이에요.",
+        ),
+    ],
+)
+def test_all_evaluative_categories_use_contrast_for_opposite_directions(
+    category_key: str,
+    metrics: list[tuple[str, str]],
+    expected: str,
+) -> None:
+    category_metrics = [
+        {
+            "metric_key": metric_key,
+            "level": level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                metric_key,
+                level,
+                False,
+            ),
+        }
+        for metric_key, level in metrics
+    ]
+
+    assert (
+        GeminiSummaryService.compose_category_summary(
+            category_key,
+            category_metrics,
+        )
+        == expected
+    )
+
+
 def test_comparison_summary_requires_selected_difference_sentence() -> None:
     required = "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요합니다."
 

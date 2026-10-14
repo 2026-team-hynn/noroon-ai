@@ -75,6 +75,10 @@ class GeminiSummaryService:
         "traffic",
         "demographics",
     )
+    METRIC_DIRECTIONS = {
+        definition.metric_key: definition.direction
+        for definition in METRIC_DEFINITIONS
+    }
     CATEGORY_METRIC_MARKERS = {
         "noise_complaint_count": ("소음",),
         "noise_construction_site_count": ("공사",),
@@ -1304,14 +1308,55 @@ class GeminiSummaryService:
         if len(phrases) == 1:
             return phrases[0]
         separator = ", " if category_key == "convenience" else " "
-        combined = (
-            f"{cls._as_connected_clause(phrases[0])}"
-            f"{separator}{phrases[1]}"
+        first_clause = (
+            cls._as_contrast_clause(phrases[0])
+            if cls._has_contrasting_metrics(selected)
+            else cls._as_connected_clause(phrases[0])
         )
+        combined = f"{first_clause}{separator}{phrases[1]}"
         return cls.repair_summary_grammar(
             combined,
             metric_phrases=phrases,
         )
+
+    @classmethod
+    def _has_contrasting_metrics(cls, metrics: list[dict]) -> bool:
+        if len(metrics) != 2:
+            return False
+
+        polarities = []
+        for metric in metrics:
+            direction = cls.METRIC_DIRECTIONS.get(metric["metric_key"])
+            if direction not in {"higher_is_better", "lower_is_better"}:
+                return False
+            level = metric["level"]
+            if metric.get("is_zero"):
+                polarities.append(1 if direction == "lower_is_better" else -1)
+            elif level in {"very_high", "high"}:
+                polarities.append(1 if direction == "higher_is_better" else -1)
+            elif level in {"very_low", "low"}:
+                polarities.append(-1 if direction == "higher_is_better" else 1)
+            else:
+                polarities.append(0)
+        return polarities[0] * polarities[1] < 0
+
+    @staticmethod
+    def _as_contrast_clause(phrase: str) -> str:
+        endings = (
+            ("지역이에요.", "지역이지만"),
+            ("편이에요.", "편이지만"),
+            ("보통 수준이에요.", "보통 수준이지만"),
+            ("필요해요.", "필요하지만"),
+            ("있어요.", "있지만"),
+            ("없어요.", "없지만"),
+            ("해요.", "하지만"),
+            ("이에요.", "이지만"),
+            ("예요.", "지만"),
+        )
+        for ending, replacement in endings:
+            if phrase.endswith(ending):
+                return phrase.removesuffix(ending) + replacement
+        raise ValueError("카테고리 기본 문장의 종결 형식이 올바르지 않습니다.")
 
     @staticmethod
     def _as_connected_clause(phrase: str) -> str:
