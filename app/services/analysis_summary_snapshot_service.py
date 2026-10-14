@@ -498,8 +498,23 @@ class AnalysisSummarySnapshotService:
 
     @classmethod
     def _as_region_detail_summary(cls, summary: str) -> str:
+        combined_average = re.fullmatch(
+            r"(?P<first>.+?)(?P<conjunction>과|와) "
+            r"(?P<second>.+?)(?:은|는) 모두 보통 수준이에요\.",
+            summary,
+        )
+        if combined_average is not None:
+            first = combined_average.group("first")
+            conjunction = combined_average.group("conjunction")
+            second = combined_average.group("second")
+            particle = cls._subject_particle(second)
+            return (
+                f"{first}{conjunction} {second}{particle} "
+                "모두 보통 수준이에요."
+            )
+
         average_pair = re.fullmatch(
-            r"(?P<first>.+?)(?:은|는) 보통 수준이며, "
+            r"(?P<first>.+?)(?:은|는) 보통 수준(?:이며|이고), "
             r"(?P<second>.+?)(?:은|는) 보통 수준이에요\.",
             summary,
         )

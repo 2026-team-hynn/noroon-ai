@@ -219,7 +219,7 @@ def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
             item["summary"] = f"{region_name} {category_key} 문장이에요."
         if index < 2:
             summaries["traffic"]["summary"] = (
-                "출퇴근 시간대 버스 이용객은 보통 수준이며 "
+                "출퇴근 시간대 버스 이용객은 보통 수준이지만 "
                 "지하철 이용이 다소 제한적인 지역이에요."
             )
         regions.append(
@@ -235,7 +235,7 @@ def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
     )
 
     assert common == (
-        "청운동과 신교동은 출퇴근 시간대 버스 이용객이 보통 수준이며 "
+        "청운동과 신교동은 출퇴근 시간대 버스 이용객이 보통 수준이지만 "
         "지하철 이용이 다소 제한적인 지역이에요."
     )
     assert excluded["0"] == {"traffic"}
@@ -245,10 +245,10 @@ def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
 
 def test_region_detail_summary_fixes_topic_particle_and_average_pair() -> None:
     result = AnalysisSummarySnapshotService._as_region_detail_summary(
-        "생활 편의시설은 보통 수준이며, 여가·교육시설은 보통 수준이에요."
+        "생활 편의시설과 여가·교육시설은 모두 보통 수준이에요."
     )
 
-    assert result == "생활 편의시설과 여가·교육시설이 보통 수준이에요."
+    assert result == "생활 편의시설과 여가·교육시설이 모두 보통 수준이에요."
 
 
 def test_region_detail_summary_does_not_change_predicate_particle() -> None:

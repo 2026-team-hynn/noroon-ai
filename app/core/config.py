@@ -49,9 +49,9 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.6-flash"
     GEMINI_FILE_SEARCH_STORE_NAME: str = ""
     GEMINI_TIMEOUT_SECONDS: int = 90
-    SUMMARY_SNAPSHOT_VERSION: str = "2026.10-summary-v13"
-    SUMMARY_RAG_VERSION: str = "rag-v4"
-    SUMMARY_PROMPT_VERSION: str = "single-summary-v12"
+    SUMMARY_SNAPSHOT_VERSION: str = "2026.10-summary-v14"
+    SUMMARY_RAG_VERSION: str = "rag-v5"
+    SUMMARY_PROMPT_VERSION: str = "single-summary-v13"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -67,6 +67,7 @@ class GeminiSummaryService:
         "CCTV 수",
         "공사장 수",
         "설치",
+        "이며",
     )
     DEFAULT_CATEGORY_KEYS = (
         "noise",
@@ -98,6 +99,16 @@ class GeminiSummaryService:
         "population_domestic_ratio": ("내국인",),
         "population_foreign_ratio": ("외국인",),
     }
+    AVERAGE_METRIC_SUBJECTS = {
+        "cctv_count": "CCTV 개수",
+        "flood_event_count": "침수 피해",
+        "restaurant_count": "식당",
+        "convenience_facility_count": "생활 편의시설",
+        "medical_facility_count": "의료시설",
+        "education_leisure_facility_count": "여가·교육시설",
+        "commute_bus_passenger_density": "출퇴근 시간대 버스 이용객",
+        "subway_accessibility_score": "지하철 접근성",
+    }
     GRAMMAR_REPLACEMENTS = (
         ("이에요만, ", "이지만 "),
         ("이에요만 ", "이지만 "),
@@ -111,16 +122,16 @@ class GeminiSummaryService:
         ("예요, ", "이고 "),
         ("입니다만, ", "이지만 "),
         ("입니다만 ", "이지만 "),
-        ("입니다, 그리고 ", "이며 "),
-        ("입니다,그리고 ", "이며 "),
-        ("입니다 및 ", "이며 "),
-        ("입니다 이며 ", "이며 "),
-        ("입니다이며 ", "이며 "),
-        ("입니다과 ", "이며 "),
-        ("입니다고 ", "이며 "),
-        ("입니다와 ", "이며 "),
-        ("입니다, ", "이며 "),
-        ("입니다 ", "이며 "),
+        ("입니다, 그리고 ", "이고 "),
+        ("입니다,그리고 ", "이고 "),
+        ("입니다 및 ", "이고 "),
+        ("입니다 이며 ", "이고 "),
+        ("입니다이며 ", "이고 "),
+        ("입니다과 ", "이고 "),
+        ("입니다고 ", "이고 "),
+        ("입니다와 ", "이고 "),
+        ("입니다, ", "이고 "),
+        ("입니다 ", "이고 "),
     )
 
     @staticmethod
@@ -339,7 +350,7 @@ class GeminiSummaryService:
                 "카테고리마다 반드시 한 문장만 작성한다. "
                 "각 phrase의 대상(CCTV, 침수 피해, 버스, 지하철, 시설, 연령대 등)을 "
                 "생략하지 않고 모든 입력 phrase의 의미를 포함한다. "
-                "중간 절은 '이고', '하며', '하지만' 같은 연결어미로 이어 쓰고, "
+                "중간 절은 '이고', '지만' 같은 연결어미로 이어 쓰고, "
                 "'이에요', '예요', '해요' 같은 종결어미는 문장 마지막에만 쓴다. "
                 "둘 이상의 대상에 같은 평가 표현을 쓸 때는 평가를 반복하지 말고 "
                 "대상을 'A와/과 B'로 묶어 한 번만 서술한다. "
@@ -967,7 +978,7 @@ class GeminiSummaryService:
             "convenience": (
                 ("생활 편의시설 접근성이 좋고", "생활 편의시설 접근성이 좋아요."),
                 (
-                    "생활 편의시설은 보통 수준이며",
+                    "생활 편의시설은 보통 수준이고",
                     "생활 편의시설은 보통 수준이에요.",
                 ),
                 (
@@ -977,7 +988,7 @@ class GeminiSummaryService:
             ),
             "safety": (
                 ("안전 측면에서 양호하고", "안전 측면에서 양호한 편이에요."),
-                ("안전은 보통 수준이며", "안전은 보통 수준이에요."),
+                ("안전은 보통 수준이고", "안전은 보통 수준이에요."),
                 ("안전에 주의가 필요하고", "안전에 주의가 필요해요."),
             ),
             "noise": (
@@ -994,7 +1005,7 @@ class GeminiSummaryService:
                     "출퇴근 시간대 버스 이용이 활발한 편이에요.",
                 ),
                 (
-                    "출퇴근 시간대 버스 이용객은 보통 수준이며",
+                    "출퇴근 시간대 버스 이용객은 보통 수준이고",
                     "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
                 ),
                 (
@@ -1162,7 +1173,8 @@ class GeminiSummaryService:
         repaired = summary
         for malformed, replacement in cls.GRAMMAR_REPLACEMENTS:
             repaired = repaired.replace(malformed, replacement)
-        repaired = repaired.replace("이며 같이 ", "이며 ")
+        repaired = repaired.replace("이며 같이 ", "이고 ")
+        repaired = repaired.replace("이고 같이 ", "이고 ")
 
         predicate_subjects: dict[str, list[tuple[str, str]]] = {}
         for phrase in metric_phrases or []:
@@ -1296,14 +1308,10 @@ class GeminiSummaryService:
             metrics[: cls.MAX_SUMMARY_METRICS],
             key=lambda metric: order.get(metric["metric_key"], len(order)),
         )
-        if (
-            category_key == "safety"
-            and len(selected) == 2
-            and all(metric["level"] == "average" for metric in selected)
+        if category_key in {"safety", "convenience", "traffic"} and all(
+            metric["level"] == "average" for metric in selected
         ):
-            return (
-                "침수 피해는 보통 수준이며 CCTV 개수는 보통 수준이에요."
-            )
+            return cls._compose_all_average_summary(selected)
         phrases = [metric["phrase"] for metric in selected]
         if len(phrases) == 1:
             return phrases[0]
@@ -1338,7 +1346,27 @@ class GeminiSummaryService:
                 polarities.append(-1 if direction == "higher_is_better" else 1)
             else:
                 polarities.append(0)
-        return polarities[0] * polarities[1] < 0
+        return polarities[0] != polarities[1]
+
+    @classmethod
+    def _compose_all_average_summary(cls, metrics: list[dict]) -> str:
+        subjects = [
+            cls.AVERAGE_METRIC_SUBJECTS[metric["metric_key"]]
+            for metric in metrics
+        ]
+        first, second = subjects
+        return (
+            f"{first}{cls._subject_conjunction(first)} {second}"
+            f"{cls._topic_particle(second)} 모두 보통 수준이에요."
+        )
+
+    @staticmethod
+    def _topic_particle(subject: str) -> str:
+        last_character = subject.rstrip()[-1]
+        if "가" <= last_character <= "힣":
+            has_final_consonant = (ord(last_character) - ord("가")) % 28 != 0
+            return "은" if has_final_consonant else "는"
+        return "는"
 
     @staticmethod
     def _as_contrast_clause(phrase: str) -> str:
@@ -1361,7 +1389,7 @@ class GeminiSummaryService:
     @staticmethod
     def _as_connected_clause(phrase: str) -> str:
         endings = (
-            ("보통 수준이에요.", "보통 수준이며"),
+            ("보통 수준이에요.", "보통 수준이고"),
             ("아니에요.", "아니지만"),
             ("있어요.", "있고"),
             ("없어요.", "없고"),
@@ -1369,12 +1397,12 @@ class GeminiSummaryService:
             ("해요.", "하고"),
             ("이에요.", "이고"),
             ("예요.", "이고"),
-            ("아닙니다.", "아니며"),
-            ("있습니다.", "있으며"),
-            ("없습니다.", "없으며"),
-            ("필요합니다.", "필요하며"),
-            ("합니다.", "하며"),
-            ("입니다.", "이며"),
+            ("아닙니다.", "아니고"),
+            ("있습니다.", "있고"),
+            ("없습니다.", "없고"),
+            ("필요합니다.", "필요하고"),
+            ("합니다.", "하고"),
+            ("입니다.", "이고"),
         )
         for ending, replacement in endings:
             if phrase.endswith(ending):

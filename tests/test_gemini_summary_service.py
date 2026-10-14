@@ -201,7 +201,7 @@ def test_category_summary_rejects_omitted_metric_subject() -> None:
         summaries=[
             GeminiCategorySummaryItem(
                 category_key="safety",
-                summary="침수 피해가 드문 편이며, 다소 부족한 편입니다.",
+                summary="침수 피해가 드문 편이지만, 다소 부족한 편입니다.",
                 mentioned_metrics=["flood_event_count", "cctv_count"],
                 data_warning=False,
             )
@@ -229,7 +229,7 @@ def test_category_summary_accepts_one_sentence_with_all_metric_subjects() -> Non
         summaries=[
             GeminiCategorySummaryItem(
                 category_key="safety",
-                summary="침수 피해가 드문 편이며, CCTV가 다소 부족한 편입니다.",
+                summary="침수 피해가 드문 편이지만, CCTV가 다소 부족한 편입니다.",
                 mentioned_metrics=["flood_event_count", "cctv_count"],
                 data_warning=False,
             )
@@ -273,15 +273,15 @@ def test_summary_language_rejects_sentence_ending_in_middle_clause(
     [
         (
             "20세 미만은 평범한 수준입니다고 40·50대도 평범한 수준입니다.",
-            "20세 미만은 평범한 수준이며 40·50대도 평범한 수준입니다.",
+            "20세 미만은 평범한 수준이고 40·50대도 평범한 수준입니다.",
         ),
         (
             "20·30대는 비슷한 편입니다와 80대 이상도 비슷한 편입니다.",
-            "20·30대는 비슷한 편이며 80대 이상도 비슷한 편입니다.",
+            "20·30대는 비슷한 편이고 80대 이상도 비슷한 편입니다.",
         ),
         (
             "버스 이용은 평범한 수준입니다, 지하철 접근성도 평범한 수준입니다.",
-            "버스 이용은 평범한 수준이며 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이고 지하철 접근성도 평범한 수준입니다.",
         ),
         (
             "CCTV가 잘 갖춰진 편입니다만 침수 피해에 주의가 필요합니다.",
@@ -289,11 +289,11 @@ def test_summary_language_rejects_sentence_ending_in_middle_clause(
         ),
         (
             "버스 이용은 평범한 수준입니다 및 지하철 접근성도 평범한 수준입니다.",
-            "버스 이용은 평범한 수준이며 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이고 지하철 접근성도 평범한 수준입니다.",
         ),
         (
             "생활 편의시설은 평범한 수준입니다과 의료시설도 평범한 수준입니다.",
-            "생활 편의시설은 평범한 수준이며 의료시설도 평범한 수준입니다.",
+            "생활 편의시설은 평범한 수준이고 의료시설도 평범한 수준입니다.",
         ),
     ],
 )
@@ -552,7 +552,7 @@ def test_safety_average_summary_uses_requested_sentence() -> None:
     )
 
     assert summary == (
-        "침수 피해는 보통 수준이며 CCTV 개수는 보통 수준이에요."
+        "침수 피해와 CCTV 개수는 모두 보통 수준이에요."
     )
 
 
@@ -576,8 +576,7 @@ def test_traffic_summary_uses_bus_passenger_keyword() -> None:
     )
 
     assert summary == (
-        "출퇴근 시간대 버스 이용객은 보통 수준이며 "
-        "지하철 접근성은 보통 수준이에요."
+        "출퇴근 시간대 버스 이용객과 지하철 접근성은 모두 보통 수준이에요."
     )
 
 
@@ -607,7 +606,7 @@ def test_convenience_summary_uses_qualitative_facility_phrases() -> None:
     )
 
     assert summary == (
-        "생활 편의시설은 보통 수준이며, "
+        "생활 편의시설은 보통 수준이지만, "
         "여가·교육시설이 다소 부족한 편이에요."
     )
 
@@ -672,7 +671,7 @@ def test_noise_summary_uses_contrast_only_for_opposite_directions(
     assert GeminiSummaryService.compose_category_summary("noise", metrics) == expected
 
 
-def test_average_metric_is_not_treated_as_contrast() -> None:
+def test_average_metric_is_treated_as_a_distinct_stage() -> None:
     metrics = [
         {
             "metric_key": "noise_construction_site_count",
@@ -686,7 +685,7 @@ def test_average_metric_is_not_treated_as_contrast() -> None:
         },
     ]
 
-    assert not GeminiSummaryService._has_contrasting_metrics(metrics)
+    assert GeminiSummaryService._has_contrasting_metrics(metrics)
 
 
 @pytest.mark.parametrize(
