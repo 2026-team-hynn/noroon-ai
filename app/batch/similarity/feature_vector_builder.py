@@ -58,7 +58,7 @@ class FeatureVectorBuilder:
         housing_data_version: str,
         population_data_version: str,
         contract_type: str,
-    ) -> tuple[dict[str, list[float]], dict[str, float]]:
+    ) -> tuple[dict[str, dict[str, list[float]]], dict[str, float]]:
 
         region_codes = (
             db.query(
@@ -71,7 +71,7 @@ class FeatureVectorBuilder:
             .all()
         )
 
-        vectors: dict[str, list[float]] = {}
+        vectors: dict[str, dict[str, list[float]]] = {}
         housing_values: dict[str, float] = {}
         housing_metric_key = self._get_housing_metric_key(contract_type)
         housing_min, housing_max = self._get_metric_min_max(
@@ -118,7 +118,7 @@ class FeatureVectorBuilder:
         region_code: str,
         feature_version: str,
         population_data_version: str,
-    ) -> list[float]:
+    ) -> dict[str, list[float]]:
 
         feature = (
             db.query(RegionFeature)
@@ -138,35 +138,15 @@ class FeatureVectorBuilder:
                 f"feature_version={feature_version}"
             )
 
-        vector: list[float] = []
-
-        # ==================================================
-        # Basic Score
-        # ==================================================
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.noise_score
-            )
-        )
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.safety_score
-            )
-        )
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.convenience_score
-            )
-        )
-
-        vector.append(
-            self.normalizer.normalize_score(
-                feature.traffic_score
-            )
-        )
+        vector: dict[str, list[float]] = {
+            "noise": [self.normalizer.normalize_score(feature.noise_score)],
+            "safety": [self.normalizer.normalize_score(feature.safety_score)],
+            "convenience": [
+                self.normalizer.normalize_score(feature.convenience_score)
+            ],
+            "traffic": [self.normalizer.normalize_score(feature.traffic_score)],
+            "population": [],
+        }
 
         # ==================================================
         # Population
@@ -201,7 +181,7 @@ class FeatureVectorBuilder:
             )
         )
 
-        vector.append(
+        vector["population"].append(
             self.normalizer.normalize_ratio(
                 male_ratio
             )
@@ -237,7 +217,7 @@ class FeatureVectorBuilder:
                 )
             )
 
-            vector.append(
+            vector["population"].append(
                 self.normalizer.normalize_ratio(
                     ratio
                 )

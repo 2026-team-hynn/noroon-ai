@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.core.constants.dataset import DatasetCode
 from app.core.constants.metric import MetricKey
 from app.models.cleaned_dataset_value import CleanedDatasetValue
+from app.services.population_value_formatter import round_population_ratio
 
 
 class PopulationVisualizationBuilder:
@@ -62,6 +63,6 @@ class PopulationVisualizationBuilder:
             "total": round(total, 1),
             "domestic": round(domestic, 1),
             "foreign": round(foreign, 1),
-            "domestic_ratio": round(domestic_ratio or 0, 2),
-            "foreign_ratio": round(foreign_ratio or 0, 2),
+            "domestic_ratio": float(round_population_ratio(domestic_ratio or 0)),
+            "foreign_ratio": float(round_population_ratio(foreign_ratio or 0)),
         }

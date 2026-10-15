@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.cleaned_dataset_value import CleanedDatasetValue
+from app.services.housing_value_formatter import format_housing_value
 
 
 class HousingVisualizationBuilder:
@@ -60,7 +61,10 @@ class HousingVisualizationBuilder:
         region_result = {
             housing_type: {
                 "count": int(region_metrics.get(f"{housing_type}_{count_suffix}", 0)),
-                "value": region_metrics.get(f"{housing_type}_{value_suffix}"),
+                "value": format_housing_value(
+                    region_metrics.get(f"{housing_type}_{value_suffix}"),
+                    contract_type,
+                ),
             }
             for housing_type in cls.HOUSING_TYPES
         }
@@ -80,6 +84,7 @@ class HousingVisualizationBuilder:
                     if values_by_metric[f"{housing_type}_{value_suffix}"]
                     else None
                 ),
+                contract_type=contract_type,
             )
             for housing_type in cls.HOUSING_TYPES
         }
@@ -93,6 +98,7 @@ class HousingVisualizationBuilder:
     def _build_seoul_statistics(
         count: int,
         average: float | None,
+        contract_type: str,
     ) -> dict:
 
         if count == 0 or average is None:
@@ -104,8 +110,5 @@ class HousingVisualizationBuilder:
 
         return {
             "count": count,
-            "average": round(
-                average,
-                2,
-            ),
+            "average": format_housing_value(average, contract_type),
         }

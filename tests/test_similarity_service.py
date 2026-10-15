@@ -20,9 +20,9 @@ class FakeVectorBuilder:
         assert kwargs["contract_type"] == "jeonse"
         return (
             {
-                "A": [1.0, 0.2],
-                "B": [0.9, 0.2],
-                "C": [0.8, 0.1],
+                "A": {"traffic": [1.0], "population": [0.2]},
+                "B": {"traffic": [0.9], "population": [0.2]},
+                "C": {"traffic": [0.8], "population": [0.1]},
             },
             {
                 "A": 0.3,
@@ -55,7 +55,7 @@ def test_similarity_uses_selected_housing_and_falls_back_when_missing() -> None:
         feature_version="2026.08",
         housing_data_version="2025",
         population_data_version="202607",
-        model_version="similarity-v2",
+        model_version="similarity-v3",
         contract_type="jeonse",
         top_n=10,
     )

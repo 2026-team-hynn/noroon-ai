@@ -66,14 +66,14 @@ class SimilarityService:
                     target_housing = housing_values.get(target_region_code)
                     if target_housing is None:
                         continue
-                    compared_source_vector = [
-                        *source_vector,
-                        source_housing,
-                    ]
-                    compared_target_vector = [
-                        *target_vector,
-                        target_housing,
-                    ]
+                    compared_source_vector = {
+                        **source_vector,
+                        "housing": [source_housing],
+                    }
+                    compared_target_vector = {
+                        **target_vector,
+                        "housing": [target_housing],
+                    }
                 else:
                     compared_source_vector = source_vector
                     compared_target_vector = target_vector

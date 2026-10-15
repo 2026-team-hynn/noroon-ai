@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from unittest.mock import Mock
 
@@ -8,6 +10,10 @@ from app.services.gemini_summary_service import (
     GeminiSummaryOutput,
     GeminiSummaryService,
 )
+from app.services.analysis_summary_service import (
+    AnalysisSummaryService,
+)
+from app.services.population_value_formatter import round_population_ratio
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -122,11 +128,12 @@ def test_category_summary_endpoint_supports_selected_categories(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build_category_summaries",
-        lambda self, db, region_code, categories, contract_type=None: {
+        AnalysisSummaryService,
+        "get_region_summaries",
+        lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "테스트동",
+            "summary_version": "summary-rules-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "traffic": {
@@ -154,12 +161,12 @@ def test_analysis_summary_endpoint_uses_region_path_and_category_map(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build_category_summaries",
-        lambda self, db, region_code, categories, contract_type=None: {
+        AnalysisSummaryService,
+        "get_region_summaries",
+        lambda self, db, region_code, categories: {
             "region_code": region_code,
             "region_name": "신교동",
-            "contract_type": contract_type,
+            "summary_version": "summary-rules-v1",
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "noise": {
@@ -175,12 +182,22 @@ def test_analysis_summary_endpoint_uses_region_path_and_category_map(
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/regions/1111010200/analysis-summaries",
-            json={"categories": ["noise"], "contract_type": "jeonse"},
+            json={"categories": ["noise"]},
         )
 
     assert response.status_code == 200
     assert response.json()["region_code"] == "1111010200"
     assert response.json()["summaries"]["noise"]["summary"]
+
+
+def test_analysis_summary_endpoint_rejects_housing_category() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/regions/1111010200/analysis-summaries",
+            json={"categories": ["housing"]},
+        )
+
+    assert response.status_code == 422
 
 
 def test_comparison_summary_endpoint_requires_two_or_three_regions() -> None:
@@ -197,30 +214,31 @@ def test_comparison_summary_endpoint_has_explicit_response_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        GeminiSummaryService,
-        "build",
-        lambda self, db, region_codes, contract_type: type(
-            "Summary",
-            (),
-            {
-                "summary": "두 지역을 비교한 요약입니다.",
-                "mentioned_metrics": ["cctv_count"],
-                "data_warning": False,
-            },
-        )(),
+        AnalysisSummaryService,
+        "build_comparison",
+        lambda self, db, region_codes: {
+            "summary_type": "comparison",
+            "region_codes": region_codes,
+            "summary_version": "summary-rules-v1",
+            "data_version": "2026.10-percentile-v3",
+            "summary": "두 지역을 비교한 요약입니다.",
+            "mentioned_metrics": ["cctv_count"],
+            "data_warning": False,
+        },
     )
 
     region_codes = ["1111010200", "1111010300"]
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/regions/comparison-summary",
-            json={"region_codes": region_codes, "contract_type": "monthly"},
+            json={"region_codes": region_codes},
         )
 
     assert response.status_code == 200
     assert response.json()["summary_type"] == "comparison"
     assert response.json()["region_codes"] == region_codes
-    assert response.json()["contract_type"] == "monthly"
+    assert response.json()["summary_version"] == "summary-rules-v1"
+    assert response.json()["data_version"] == "2026.10-percentile-v3"
 
 
 def test_metric_display_names_are_normalized_to_metric_keys() -> None:
@@ -257,9 +275,559 @@ def test_summary_language_rejects_technical_terms_and_missing_regions() -> None:
         required_region_names=["청운동", "신교동"],
     )
 
-    assert "금지어 '보통' 사용" in violations
     assert "금지어 'CCTV 수' 사용" in violations
     assert "지역 이름 '신교동' 누락" in violations
+
+
+def test_category_summary_rejects_omitted_metric_subject() -> None:
+    output = GeminiCategorySummaryOutput(
+        summaries=[
+            GeminiCategorySummaryItem(
+                category_key="safety",
+                summary="침수 피해가 드문 편이지만, 다소 부족한 편입니다.",
+                mentioned_metrics=["flood_event_count", "cctv_count"],
+                data_warning=False,
+            )
+        ]
+    )
+
+    violations = GeminiSummaryService._category_summary_violations(
+        output=output,
+        category_input=[
+            {
+                "category_key": "safety",
+                "metrics": [
+                    {"metric_key": "flood_event_count"},
+                    {"metric_key": "cctv_count"},
+                ],
+            }
+        ],
+    )
+
+    assert "'safety' 요약에서 'cctv_count' 대상 누락" in violations
+
+
+def test_category_summary_accepts_one_sentence_with_all_metric_subjects() -> None:
+    output = GeminiCategorySummaryOutput(
+        summaries=[
+            GeminiCategorySummaryItem(
+                category_key="safety",
+                summary="침수 피해가 드문 편이지만, CCTV가 다소 부족한 편입니다.",
+                mentioned_metrics=["flood_event_count", "cctv_count"],
+                data_warning=False,
+            )
+        ]
+    )
+
+    violations = GeminiSummaryService._category_summary_violations(
+        output=output,
+        category_input=[
+            {
+                "category_key": "safety",
+                "metrics": [
+                    {"metric_key": "flood_event_count"},
+                    {"metric_key": "cctv_count"},
+                ],
+            }
+        ],
+    )
+
+    assert violations == []
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "20세 미만 거주자는 평범한 수준입니다고 40·50대도 평범한 수준입니다.",
+        "20·30대 거주자는 비슷한 편입니다와 80대 이상도 비슷한 편입니다.",
+        "버스 이용은 평범한 수준입니다, 지하철 접근성도 평범한 수준입니다.",
+    ],
+)
+def test_summary_language_rejects_sentence_ending_in_middle_clause(
+    summary: str,
+) -> None:
+    violations = GeminiSummaryService._summary_violations(summary)
+
+    assert "종결어미 '입니다'를 중간 절에 사용" in violations
+
+
+@pytest.mark.parametrize(
+    ("summary", "expected"),
+    [
+        (
+            "20세 미만은 평범한 수준입니다고 40·50대도 평범한 수준입니다.",
+            "20세 미만은 평범한 수준이고 40·50대도 평범한 수준입니다.",
+        ),
+        (
+            "20·30대는 비슷한 편입니다와 80대 이상도 비슷한 편입니다.",
+            "20·30대는 비슷한 편이고 80대 이상도 비슷한 편입니다.",
+        ),
+        (
+            "버스 이용은 평범한 수준입니다, 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이고 지하철 접근성도 평범한 수준입니다.",
+        ),
+        (
+            "CCTV가 잘 갖춰진 편입니다만 침수 피해에 주의가 필요합니다.",
+            "CCTV가 잘 갖춰진 편이지만 침수 피해에 주의가 필요합니다.",
+        ),
+        (
+            "버스 이용은 평범한 수준입니다 및 지하철 접근성도 평범한 수준입니다.",
+            "버스 이용은 평범한 수준이고 지하철 접근성도 평범한 수준입니다.",
+        ),
+        (
+            "생활 편의시설은 평범한 수준입니다과 의료시설도 평범한 수준입니다.",
+            "생활 편의시설은 평범한 수준이고 의료시설도 평범한 수준입니다.",
+        ),
+    ],
+)
+def test_summary_grammar_repair_preserves_meaning(
+    summary: str,
+    expected: str,
+) -> None:
+    repaired = GeminiSummaryService.repair_summary_grammar(summary)
+
+    assert repaired == expected
+    assert GeminiSummaryService._summary_violations(repaired) == []
+
+
+def test_summary_grammar_repair_combines_repeated_qualitative_level() -> None:
+    summary = (
+        "출퇴근 시간대 버스 이용은 평범한 수준입니다와 같이 "
+        "지하철 접근성은 평범한 수준입니다."
+    )
+
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        summary,
+        metric_phrases=[
+            "출퇴근 시간대 버스 이용은 평범한 수준입니다.",
+            "지하철 접근성은 평범한 수준입니다.",
+        ],
+    )
+
+    assert repaired == (
+        "출퇴근 시간대 버스 이용과 지하철 접근성은 평범한 수준입니다."
+    )
+    assert GeminiSummaryService._summary_violations(repaired) == []
+
+
+def test_summary_grammar_repair_combines_repeated_level_after_comma() -> None:
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        "생활 편의시설이 다소 부족한 편이며, "
+        "식당도 다소 부족한 편입니다.",
+        metric_phrases=[
+            "생활 편의시설이 다소 부족한 편입니다.",
+            "식당이 다소 부족한 편입니다.",
+        ],
+    )
+
+    assert repaired == "생활 편의시설과 식당이 다소 부족한 편입니다."
+
+
+def test_summary_grammar_repair_combines_three_repeated_levels() -> None:
+    summary = (
+        "80대 이상 거주자는 평범한 수준입니다와 "
+        "20·30대 거주자는 평범한 수준입니다 및 "
+        "외국인 거주자는 평범한 수준입니다."
+    )
+
+    repaired = GeminiSummaryService.repair_summary_grammar(
+        summary,
+        metric_phrases=[
+            "80대 이상 거주자는 평범한 수준입니다.",
+            "20·30대 거주자는 평범한 수준입니다.",
+            "외국인 거주자는 평범한 수준입니다.",
+        ],
+    )
+
+    assert repaired == (
+        "80대 이상 거주자, 20·30대 거주자와 "
+        "외국인 거주자는 평범한 수준입니다."
+    )
+
+
+def test_demographics_summary_uses_at_most_two_features() -> None:
+    summary = GeminiSummaryService.compose_demographics_summary(
+        [
+            "80대 이상이 적게 거주하는 편입니다.",
+            "20세 미만이 적게 거주하는 편입니다.",
+            "60·70대가 적게 거주하는 편입니다.",
+        ]
+    )
+
+    assert summary == (
+        "80대 이상과 20세 미만이 적게 거주하는 편입니다."
+    )
+    assert "60·70대" not in summary
+
+
+def test_demographics_selects_one_high_and_one_low_age_group() -> None:
+    candidates = [
+        (
+            Decimal("4"),
+            {
+                "metric_key": "population_age_20_39_ratio",
+                "level": "very_high",
+                "display_value": 42.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("12"),
+            {
+                "metric_key": "population_foreign_ratio",
+                "level": "high",
+                "display_value": 60.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("91"),
+            {
+                "metric_key": "population_age_80_plus_ratio",
+                "level": "very_low",
+                "display_value": 5.0,
+                "is_zero": False,
+            },
+        ),
+        (
+            Decimal("50"),
+            {
+                "metric_key": "population_age_40_59_ratio",
+                "level": "average",
+                "display_value": 30.0,
+                "is_zero": False,
+            },
+        ),
+    ]
+
+    selected = GeminiSummaryService._select_demographics_metrics(candidates)
+
+    assert [item["metric_key"] for item in selected] == [
+        "population_age_20_39_ratio",
+        "population_age_80_plus_ratio",
+        "population_foreign_ratio",
+    ]
+    assert [item["level"] for item in selected[:2]] == ["high", "low"]
+    assert selected[2]["phrase"] == (
+        "다른 지역에 비해 외국인이 많이 거주하는 편이에요."
+    )
+
+
+@pytest.mark.parametrize(
+    ("foreign_ratio", "expected"),
+    [
+        (Decimal("0.94"), None),
+        (
+            Decimal("0.95"),
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ),
+        (
+            Decimal("2.94"),
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ),
+        (
+            Decimal("2.95"),
+            "다른 지역에 비해 외국인이 많이 거주하는 편이에요.",
+        ),
+    ],
+)
+def test_foreign_resident_phrase_uses_rounded_absolute_ratio(
+    foreign_ratio: Decimal,
+    expected: str | None,
+) -> None:
+    rounded = round_population_ratio(foreign_ratio)
+
+    assert GeminiSummaryService._foreign_resident_phrase(rounded) == expected
+
+
+def test_demographics_summary_adds_foreign_distribution_after_age_summary() -> None:
+    summary = GeminiSummaryService.compose_demographics_summary(
+        [
+            "20·30대가 많이 거주하는 편이에요.",
+            "80대 이상이 적게 거주하는 편이에요.",
+            "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요.",
+        ]
+    )
+
+    assert summary == (
+        "20·30대가 많이 거주하는 편이고 80대 이상이 적게 거주하는 편이에요. "
+        "다른 지역에 비해 외국인이 조금 더 거주하는 편이에요."
+    )
+
+
+def test_demographics_uses_balanced_sentence_when_all_ages_are_average() -> None:
+    candidates = [
+        (
+            Decimal("50"),
+            {
+                "metric_key": "population_age_20_39_ratio",
+                "level": "average",
+                "display_value": 30.0,
+                "is_zero": False,
+            },
+        )
+    ]
+
+    selected = GeminiSummaryService._select_demographics_metrics(candidates)
+
+    assert selected == []
+    assert GeminiSummaryService.compose_demographics_summary([]) == (
+        "특정 연령대가 두드러지지 않고 조화로워요."
+    )
+
+
+@pytest.mark.parametrize(
+    ("metric_key", "expected"),
+    [
+        (
+            "noise_complaint_count",
+            "소음과 관련된 사소한 불편이 있을 수 있어요.",
+        ),
+        (
+            "cctv_count",
+            "CCTV 개수는 보통 수준이에요.",
+        ),
+        ("flood_event_count", "침수 피해는 보통 수준이에요."),
+        (
+            "convenience_facility_count",
+            "생활 편의시설은 보통 수준이에요.",
+        ),
+        (
+            "commute_bus_passenger_density",
+            "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
+        ),
+        (
+            "subway_accessibility_score",
+            "지하철 접근성은 보통 수준이에요.",
+        ),
+    ],
+)
+def test_average_metric_uses_category_specific_language(
+    metric_key: str,
+    expected: str,
+) -> None:
+    assert GeminiSummaryService._metric_phrase(
+        metric_key,
+        "average",
+        False,
+    ) == expected
+
+
+def test_safety_average_summary_uses_requested_sentence() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "safety",
+        [
+            {
+                "metric_key": "cctv_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "cctv_count", "average", False
+                ),
+            },
+            {
+                "metric_key": "flood_event_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "flood_event_count", "average", False
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "침수 피해와 CCTV 개수는 모두 보통 수준이에요."
+    )
+
+
+def test_traffic_summary_uses_bus_passenger_keyword() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "traffic",
+        [
+            {
+                "metric_key": "subway_accessibility_score",
+                "level": "average",
+                "phrase": "지하철 접근성은 보통 수준이에요.",
+            },
+            {
+                "metric_key": "commute_bus_passenger_density",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "commute_bus_passenger_density", "average", False
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "출퇴근 시간대 버스 이용객과 지하철 접근성은 모두 보통 수준이에요."
+    )
+
+
+def test_convenience_summary_uses_qualitative_facility_phrases() -> None:
+    summary = GeminiSummaryService.compose_category_summary(
+        "convenience",
+        [
+            {
+                "metric_key": "education_leisure_facility_count",
+                "level": "low",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "education_leisure_facility_count",
+                    "low",
+                    False,
+                ),
+            },
+            {
+                "metric_key": "convenience_facility_count",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "convenience_facility_count",
+                    "average",
+                    False,
+                ),
+            },
+        ],
+    )
+
+    assert summary == (
+        "생활 편의시설은 보통 수준이지만, "
+        "여가·교육시설이 다소 부족한 편이에요."
+    )
+
+
+@pytest.mark.parametrize(
+    ("construction_level", "complaint_level", "expected"),
+    [
+        (
+            "low",
+            "high",
+            "대규모 공사의 영향을 덜 받는 지역이지만 "
+            "소음과 관련된 불편이 자주 나타나는 편이에요.",
+        ),
+        (
+            "high",
+            "low",
+            "대규모 공사의 영향을 받기 쉬운 지역이지만 "
+            "소음과 관련된 불편이 적은 편이에요.",
+        ),
+        (
+            "low",
+            "low",
+            "대규모 공사의 영향을 덜 받는 지역이고 "
+            "소음과 관련된 불편이 적은 편이에요.",
+        ),
+        (
+            "high",
+            "high",
+            "대규모 공사의 영향을 받기 쉬운 지역이고 "
+            "소음과 관련된 불편이 자주 나타나는 편이에요.",
+        ),
+    ],
+)
+def test_noise_summary_uses_contrast_only_for_opposite_directions(
+    construction_level: str,
+    complaint_level: str,
+    expected: str,
+) -> None:
+    metrics = [
+        {
+            "metric_key": "noise_construction_site_count",
+            "level": construction_level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "noise_construction_site_count",
+                construction_level,
+                False,
+            ),
+        },
+        {
+            "metric_key": "noise_complaint_count",
+            "level": complaint_level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "noise_complaint_count",
+                complaint_level,
+                False,
+            ),
+        },
+    ]
+
+    assert GeminiSummaryService.compose_category_summary("noise", metrics) == expected
+
+
+def test_average_metric_is_treated_as_a_distinct_stage() -> None:
+    metrics = [
+        {
+            "metric_key": "noise_construction_site_count",
+            "level": "average",
+            "is_zero": False,
+        },
+        {
+            "metric_key": "noise_complaint_count",
+            "level": "high",
+            "is_zero": False,
+        },
+    ]
+
+    assert GeminiSummaryService._has_contrasting_metrics(metrics)
+
+
+@pytest.mark.parametrize(
+    ("category_key", "metrics", "expected"),
+    [
+        (
+            "safety",
+            [
+                ("cctv_count", "low"),
+                ("flood_event_count", "low"),
+            ],
+            "침수 피해가 드문 편이지만 CCTV가 다소 부족한 편이에요.",
+        ),
+        (
+            "convenience",
+            [
+                ("medical_facility_count", "low"),
+                ("convenience_facility_count", "high"),
+            ],
+            "생활 편의시설이 잘 갖춰진 편이지만, "
+            "의료시설이 다소 부족한 편이에요.",
+        ),
+        (
+            "traffic",
+            [
+                ("subway_accessibility_score", "high"),
+                ("commute_bus_passenger_density", "low"),
+            ],
+            "출퇴근 시간대 버스 이용객이 비교적 적은 편이지만 "
+            "지하철 접근성이 좋은 편이에요.",
+        ),
+    ],
+)
+def test_all_evaluative_categories_use_contrast_for_opposite_directions(
+    category_key: str,
+    metrics: list[tuple[str, str]],
+    expected: str,
+) -> None:
+    category_metrics = [
+        {
+            "metric_key": metric_key,
+            "level": level,
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                metric_key,
+                level,
+                False,
+            ),
+        }
+        for metric_key, level in metrics
+    ]
+
+    assert (
+        GeminiSummaryService.compose_category_summary(
+            category_key,
+            category_metrics,
+        )
+        == expected
+    )
 
 
 def test_comparison_summary_requires_selected_difference_sentence() -> None:
@@ -335,11 +903,15 @@ def test_comparison_payload_selects_largest_regional_difference() -> None:
 
     assert result == {
         "category_key": "safety",
+        "focus_subject": "사직동",
         "context_sentence": (
-            "청운동과 신교동은 안전 측면에서 비슷한 편입니다."
+            "청운동과 신교동은 안전 측면에서 비슷한 편이에요."
         ),
         "sentence": (
-            "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요합니다."
+            "사직동은 나머지 동에 비해 안전에 조금 더 주의가 필요해요."
+        ),
+        "additive_sentence": (
+            "안전 측면에서도 나머지 동보다 조금 더 주의가 필요해요."
         ),
         "common_sentences": [],
     }
@@ -404,7 +976,7 @@ def test_convenience_comparison_uses_facility_access_language() -> None:
 
     assert result["context_sentence"] is None
     assert result["sentence"] == (
-        "궁정동에 비해 청운동과 신교동은 생활 편의시설 접근성이 좋습니다."
+        "궁정동에 비해 청운동과 신교동은 생활 편의시설 접근성이 좋아요."
     )
 
 
@@ -415,5 +987,5 @@ def test_population_phrase_uses_natural_particle() -> None:
             "low",
             False,
         )
-        == "40·50대가 적게 거주하는 편입니다."
+        == "40·50대가 적게 거주하는 편이에요."
     )

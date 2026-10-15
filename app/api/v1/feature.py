@@ -57,6 +57,7 @@ from app.schemas.feature import (
 from app.services.housing_visualization_builder import (
     HousingVisualizationBuilder,
 )
+from app.services.housing_value_formatter import format_housing_metric_value
 from app.services.population_visualization_builder import (
     PopulationVisualizationBuilder,
 )
@@ -90,7 +91,10 @@ from app.schemas.feature import (
     RegionCategorySummaryRequest,
     RegionCategorySummaryResponse,
 )
-from app.services.gemini_summary_service import GeminiSummaryError, GeminiSummaryService
+from app.services.analysis_summary_service import (
+    AnalysisSummaryDataError,
+    AnalysisSummaryService,
+)
 from app.services.percentile_service import PercentileService
 
 router = APIRouter(
@@ -109,21 +113,40 @@ def create_region_ai_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build(
-            db=db,
-            region_codes=request.region_codes,
-            contract_type=request.contract_type,
-        )
+        service = AnalysisSummaryService()
+        if len(request.region_codes) == 1:
+            analysis = service.get_region_summaries(
+                db=db,
+                region_code=request.region_codes[0],
+            )
+            result = {
+                "summary": " ".join(
+                    item["summary"] for item in analysis["summaries"].values()
+                ),
+                "mentioned_metrics": list(
+                    dict.fromkeys(
+                        metric_key
+                        for item in analysis["summaries"].values()
+                        for metric_key in item["mentioned_metrics"]
+                    )
+                ),
+                "data_warning": analysis["data_warning"],
+            }
+        else:
+            result = service.build_comparison(
+                db=db,
+                region_codes=request.region_codes,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummaryDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionSummaryResponse(
         summary_type="single" if len(request.region_codes) == 1 else "comparison",
-        summary=result.summary,
-        mentioned_metrics=result.mentioned_metrics,
-        data_warning=result.data_warning,
+        summary=result["summary"],
+        mentioned_metrics=result["mentioned_metrics"],
+        data_warning=result["data_warning"],
     )
 
 
@@ -148,15 +171,15 @@ def create_region_category_ai_summary(
         for category in requested_categories
     ]
     try:
-        result = GeminiSummaryService().build_category_summaries(
+        result = AnalysisSummaryService().get_region_summaries(
             db=db,
             region_code=request.region_code,
             categories=normalized_categories,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummaryDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     titles = {
         "convenience": "생활편의",
@@ -198,16 +221,15 @@ def create_region_analysis_summaries(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build_category_summaries(
+        result = AnalysisSummaryService().get_region_summaries(
             db=db,
             region_code=region_code,
             categories=request.categories,
-            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummaryDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return RegionCategorySummaryResponse(**result)
 
@@ -221,23 +243,16 @@ def create_region_comparison_summary(
     db: Session = Depends(get_db),
 ):
     try:
-        result = GeminiSummaryService().build(
+        result = AnalysisSummaryService().build_comparison(
             db=db,
             region_codes=request.region_codes,
-            contract_type=request.contract_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except GeminiSummaryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AnalysisSummaryDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    return RegionComparisonSummaryResponse(
-        region_codes=request.region_codes,
-        contract_type=request.contract_type,
-        summary=result.summary,
-        mentioned_metrics=result.mentioned_metrics,
-        data_warning=result.data_warning,
-    )
+    return RegionComparisonSummaryResponse(**result)
 
 
 # ==================================================
@@ -587,8 +602,14 @@ def get_region_percentiles(
                 metric_key=row.metric_key,
                 display_name=definition.display_name,
                 unit=definition.unit,
-                display_value=row.display_value,
-                comparison_value=row.comparison_value,
+                display_value=format_housing_metric_value(
+                    row.metric_key,
+                    row.display_value,
+                ),
+                comparison_value=format_housing_metric_value(
+                    row.metric_key,
+                    row.comparison_value,
+                ),
                 direction=row.direction,
                 rank_order=row.rank_order,
                 cohort_size=row.cohort_size,
