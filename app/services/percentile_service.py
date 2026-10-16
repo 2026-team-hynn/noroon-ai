@@ -17,6 +17,12 @@ from app.repositories.percentile_repository import (
 
 
 class PercentileService:
+    INVERTED_DISPLAY_LABEL_METRICS = {
+        "flood_event_count",
+        "noise_construction_site_count",
+        "noise_complaint_count",
+    }
+
     CATEGORY_SCORE_FIELDS = {
         "convenience": "convenience_score",
         "safety": "safety_score",
@@ -287,3 +293,20 @@ class PercentileService:
             )
         )
         return label, max(1, min(50, rounded_percent))
+
+    @classmethod
+    def build_metric_display_percentile(
+        cls,
+        metric_key: str,
+        rank_order: int,
+        cohort_size: int,
+        top_percent: Decimal,
+    ) -> tuple[str, int]:
+        label, display_percent = cls.build_display_percentile(
+            rank_order=rank_order,
+            cohort_size=cohort_size,
+            top_percent=top_percent,
+        )
+        if metric_key in cls.INVERTED_DISPLAY_LABEL_METRICS:
+            label = "하위" if label == "상위" else "상위"
+        return label, display_percent

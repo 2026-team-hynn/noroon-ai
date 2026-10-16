@@ -1140,7 +1140,7 @@ Content-Type: application/json
 | `housing.rowhouse` | object | 다세대·연립 거래 통계 |
 | `housing.apartment` | object | 아파트 거래 통계 |
 | `housing.*.count` | integer | 해당 유형 거래 수 |
-| `housing.*.value` | number \| null | 대표 전세금(억 원) 또는 대표 월세(만 원/월) |
+| `housing.*.value` | number \| null | 대표 전세금(억 원) 또는 대표 월세(만 원/월). 월세는 30만 원 이상 거래만 집계 |
 | `seoul_average` | object | 서울 전체 유형별 평균 주거비 |
 | `seoul_average.*` | number \| null | 계약 유형에 따른 서울 평균 금액 |
 

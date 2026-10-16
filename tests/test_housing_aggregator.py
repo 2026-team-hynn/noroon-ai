@@ -23,3 +23,25 @@ def test_build_metrics_does_not_use_monthly_deposit() -> None:
     assert HousingAggregator.build_metrics(rows) == {
         "housing_monthly_rent": 45,
     }
+
+
+def test_build_metrics_excludes_monthly_rent_below_minimum() -> None:
+    rows = [
+        {"deposit": 20000, "monthly_rent": 2},
+        {"deposit": 1000, "monthly_rent": 29},
+        {"deposit": 1000, "monthly_rent": 30},
+        {"deposit": 1000, "monthly_rent": 30},
+        {"deposit": 1000, "monthly_rent": 40},
+    ]
+
+    assert HousingAggregator.build_metrics(rows) == {
+        "housing_monthly_rent": 30,
+    }
+
+
+def test_build_metrics_keeps_jeonse_below_monthly_minimum() -> None:
+    rows = [{"deposit": 20000, "monthly_rent": 0}]
+
+    assert HousingAggregator.build_metrics(rows) == {
+        "housing_jeonse_deposit": Decimal("2.00"),
+    }
