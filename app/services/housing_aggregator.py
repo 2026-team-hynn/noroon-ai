@@ -1,6 +1,8 @@
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 
+from app.core.config import settings
+
 
 class HousingAggregator:
 
@@ -20,7 +22,8 @@ class HousingAggregator:
         monthly_rents = [
             row.get("monthly_rent")
             for row in rows
-            if (row.get("monthly_rent") or 0) > 0
+            if (row.get("monthly_rent") or 0)
+            >= settings.HOUSING_MIN_MONTHLY_RENT
         ]
 
         if jeonse_deposits:

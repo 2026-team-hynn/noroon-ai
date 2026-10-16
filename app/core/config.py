@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     SIMILARITY_MODEL_VERSION: str = "similarity-v3"
     SIMILARITY_TOP_N: int = 10
     HOUSING_DEAL_YMD: str = "202507"
+    HOUSING_MIN_MONTHLY_RENT: int = 30
     COMMERCIAL_STANDARD_YM: str = "202503"
     REQUEST_TIMEOUT: int = 30
     RETRY_COUNT: int = 3

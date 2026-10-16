@@ -590,7 +590,8 @@ def get_region_percentiles(
         if definition is None:
             continue
         percentile_label, display_percent = (
-            PercentileService.build_display_percentile(
+            PercentileService.build_metric_display_percentile(
+                metric_key=row.metric_key,
                 rank_order=row.rank_order,
                 cohort_size=row.cohort_size,
                 top_percent=row.top_percent,

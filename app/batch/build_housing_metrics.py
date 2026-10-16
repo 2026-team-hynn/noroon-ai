@@ -36,7 +36,11 @@ def _build_mode_by_region(db, value_key: str, *, jeonse: bool):
         RawDatasetValue.extra_payload[value_key].as_string(),
         Numeric(14, 4),
     )
-    contract_filter = monthly_rent == 0 if jeonse else monthly_rent > 0
+    contract_filter = (
+        monthly_rent == 0
+        if jeonse
+        else monthly_rent >= settings.HOUSING_MIN_MONTHLY_RENT
+    )
     rows = (
         db.query(
             RawDatasetValue.region_code,

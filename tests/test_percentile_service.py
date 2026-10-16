@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+import pytest
+
 from app.services.percentile_service import PercentileService
 from app.core.constants.metric_definition import (
     CATEGORY_METRIC_WEIGHTS,
@@ -91,3 +93,35 @@ def test_display_percentile_last_place_is_not_zero() -> None:
         cohort_size=467,
         top_percent=Decimal("100.00"),
     ) == ("하위", 1)
+
+
+@pytest.mark.parametrize(
+    "metric_key",
+    [
+        "flood_event_count",
+        "noise_construction_site_count",
+        "noise_complaint_count",
+    ],
+)
+def test_negative_count_metrics_invert_only_display_label(metric_key: str) -> None:
+    assert PercentileService.build_metric_display_percentile(
+        metric_key=metric_key,
+        rank_order=5,
+        cohort_size=100,
+        top_percent=Decimal("5.00"),
+    ) == ("하위", 5)
+    assert PercentileService.build_metric_display_percentile(
+        metric_key=metric_key,
+        rank_order=96,
+        cohort_size=100,
+        top_percent=Decimal("96.00"),
+    ) == ("상위", 5)
+
+
+def test_other_metrics_keep_display_label() -> None:
+    assert PercentileService.build_metric_display_percentile(
+        metric_key="cctv_count",
+        rank_order=5,
+        cohort_size=100,
+        top_percent=Decimal("5.00"),
+    ) == ("상위", 5)

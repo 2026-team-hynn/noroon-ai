@@ -8,6 +8,7 @@ from app.repositories.raw_dataset_repository import (
     RawDatasetRepository,
 )
 from app.models.raw_dataset_value import RawDatasetValue
+from app.core.config import settings
 
 
 class HousingRawDatasetService:
@@ -43,6 +44,8 @@ class HousingRawDatasetService:
             monthly_rent = row.get("monthly_rent", 0) or 0
             deposit = row.get("deposit", 0) or 0
             is_jeonse = monthly_rent == 0
+            if not is_jeonse and monthly_rent < settings.HOUSING_MIN_MONTHLY_RENT:
+                continue
             metric_key = (
                 MetricKey.HOUSING_JEONSE_DEPOSIT
                 if is_jeonse

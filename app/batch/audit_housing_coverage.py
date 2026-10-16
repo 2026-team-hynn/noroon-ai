@@ -1,5 +1,6 @@
 from sqlalchemy import cast, Integer
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.raw_dataset_value import RawDatasetValue
 from app.models.region import Region
@@ -10,7 +11,11 @@ def _covered_region_codes(db, *, jeonse: bool) -> set[str]:
         RawDatasetValue.extra_payload["monthly_rent"].as_string(),
         Integer,
     )
-    contract_filter = monthly_rent == 0 if jeonse else monthly_rent > 0
+    contract_filter = (
+        monthly_rent == 0
+        if jeonse
+        else monthly_rent >= settings.HOUSING_MIN_MONTHLY_RENT
+    )
     rows = (
         db.query(RawDatasetValue.region_code)
         .filter(
