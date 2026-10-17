@@ -214,8 +214,8 @@ Content-Type: application/json
   "summary_type": "comparison",
   "region_codes": ["1111010100", "1111010200", "1111011500"],
   "summary_version": "summary-rules-v1",
-  "data_version": "2026.10-percentile-v6",
-  "summary": "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용객이 비교적 적은 편이고 생활 편의시설 접근성도 좋은 편이에요.\n세 동 모두 대규모 공사의 영향을 덜 받고 소음과 관련된 불편이 적은 편이에요.\n\n청운동은 생활 편의시설과 여가·교육시설이 다소 부족한 편이에요.\n신교동은 생활 편의시설과 의료시설이 다소 부족한 편이에요.\n사직동은 생활 편의시설과 여가·교육시설이 보통 수준이에요.",
+  "data_version": "2026.10-percentile-v8",
+  "summary": "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용객이 더 많은 편이고 생활 편의시설 접근성도 좋은 편이에요.\n세 동 모두 대규모 공사의 영향을 덜 받고 소음과 관련된 불편이 적은 편이에요.\n\n청운동은 생활 편의시설과 여가·교육시설이 다소 부족한 편이에요.\n신교동은 생활 편의시설과 의료시설이 다소 부족한 편이에요.\n사직동은 생활 편의시설과 여가·교육시설이 보통 수준이에요.",
   "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score", "convenience_facility_count"],
   "data_warning": false
 }
@@ -311,10 +311,10 @@ Content-Type: application/json
   "region_code": "1111010200",
   "region_name": "신교동",
   "summary_version": "summary-rules-v1",
-  "data_version": "2026.10-percentile-v6",
+  "data_version": "2026.10-percentile-v8",
   "summaries": {
     "traffic": {
-      "summary": "출퇴근 시간대 버스 이용객이 비교적 적은 편이고 지하철 접근성이 좋은 편이에요.",
+      "summary": "출퇴근 시간대 버스 이용객이 비교적 적은 편이지만 지하철 접근성이 좋은 편이에요.",
       "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score"],
       "data_warning": false
     }
@@ -528,7 +528,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "feature_version": "2026.10",
+  "feature_version": "2026.10-traffic-v2",
   "model_version": "basic-v1",
   "noise_score": 61.2,
   "safety_score": 72.5,
@@ -570,7 +570,7 @@ Content-Type: application/json
 
 ### `GET /api/v1/regions/{region_code}/percentiles`
 
-생활편의·안전·소음·인구·교통 metric의 상위 백분위와 카테고리 백분위를 반환합니다. 교통은 출퇴근 시간대 버스 이용 밀도와 지하철 접근성을 기준으로 합니다. 버스 이용 밀도는 낮을수록 높은 점수로 평가하며, 상세 표시에서는 밀도가 낮으면 `하위`, 높으면 `상위`로 반환합니다.
+생활편의·안전·소음·인구·교통 metric의 상위 백분위와 카테고리 백분위를 반환합니다. 교통 점수는 법정동 내 다지점 지하철 접근성에서 버스 승객 밀도에 따라 최대 10점만 감점합니다. 승객 밀도가 낮다는 이유로 가점하지 않으며, 상세 백분위는 원본 승객 밀도가 낮으면 `하위`, 높으면 `상위`로 표시합니다. 승객 밀도는 실제 차량 혼잡도의 확정값이 아닙니다.
 
 ## Request
 
@@ -601,7 +601,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "calculation_version": "2026.10-percentile-v6",
+  "calculation_version": "2026.10-percentile-v7",
   "metrics": [
     {
       "category_key": "safety",
@@ -628,7 +628,7 @@ Content-Type: application/json
       "top_percent": 4.28,
       "percentile_label": "상위",
       "display_percent": 4,
-      "feature_version": "2026.10"
+      "feature_version": "2026.10-traffic-v2"
     }
   ],
   "traffic": {
@@ -864,9 +864,9 @@ Content-Type: application/json
 ### `GET /api/v1/regions/{region_code}/similar`
 
 온보딩에서 선택한 계약 유형에 맞춰 전세금 또는 월세액 하나만 반영한
-유사도 모델(`similarity-v3`)의 유사지역 최대 10개를 반환합니다.
+유사도 모델(`similarity-v4`)의 유사지역 최대 10개를 반환합니다.
 
-`similarity-v3`는 소음·안전·생활편의·교통·인구와 선택한 주거비를
+`similarity-v4`는 소음·안전·생활편의·교통·인구와 선택한 주거비를
 각각 하나의 그룹으로 보고 동일한 비중으로 비교합니다. 인구의 여러 연령대 값은
 인구 그룹 내부에서 평균하므로, 세부 항목 수가 많다는 이유로 다른 카테고리보다
 과도하게 반영되지 않습니다. 유사도는 그룹별 정규화 거리로 계산합니다.
@@ -905,8 +905,8 @@ Content-Type: application/json
   "region_code": "1111010100",
   "region_name": "청운효자동",
   "contract_type": "jeonse",
-  "feature_version": "2026.10",
-  "model_version": "similarity-v3",
+  "feature_version": "2026.10-traffic-v2",
+  "model_version": "similarity-v4",
   "housing_metric_applied": true,
   "data_warning": false,
   "similar_regions": [
@@ -968,7 +968,7 @@ Content-Type: application/json
 
 - `score`: 기존 유사지역 10개 중 노른점수 높은 순 5개
 - `housing`: 선택한 계약 유형의 대표 전세금 또는 대표 월세가 가까운 5개
-- `traffic`: 버스 이용 점수와 지하철 접근성이 함께 가까운 교통 유사지역 5개
+- `traffic`: 버스 밀도 압력(5%)과 다지점 지하철 접근성(95%)이 함께 가까운 교통 유사지역 5개
 
 주거비 차이와 교통 거리는 소수점 첫째 자리까지 표시하며, 동률은 노른점수 내림차순입니다.
 
@@ -1003,7 +1003,7 @@ Content-Type: application/json
   "region_code": "1111010100",
   "region_name": "청운효자동",
   "contract_type": "monthly",
-  "feature_version": "2026.10",
+  "feature_version": "2026.10-traffic-v2",
   "recommendations": {
     "score": [
       {
@@ -1039,7 +1039,7 @@ Content-Type: application/json
 }
 ```
 
-`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `traffic`에서 버스와 지하철을 합산한 교통 점수입니다. `traffic`의 `difference`는 버스 점수와 지하철 접근성 점수의 2차원 가중 거리입니다. `score`에서는 사용하지 않아 `null`입니다. 전세금 단위는 억 원이고 월세 단위는 만 원/월입니다.
+`comparison_value`는 `housing`에서 선택한 계약 유형의 대표 금액, `traffic`에서 버스 밀도 감점을 적용한 교통 점수입니다. `traffic`의 `difference`는 버스 밀도 압력 5%와 지하철 접근성 점수 95%를 적용한 2차원 가중 거리입니다. `score`에서는 사용하지 않아 `null`입니다. 전세금 단위는 억 원이고 월세 단위는 만 원/월입니다.
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |

@@ -44,7 +44,7 @@ def test_higher_cctv_density_gets_higher_score() -> None:
     assert high_density == Decimal("100.00")
 
 
-def test_lower_commute_bus_density_gets_higher_score() -> None:
+def test_higher_commute_bus_density_gets_reverse_score() -> None:
     normalizer = FeatureNormalizer()
 
     low_density = normalizer.normalize(

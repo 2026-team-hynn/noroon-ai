@@ -128,3 +128,18 @@ def test_other_metrics_keep_display_label() -> None:
         cohort_size=100,
         top_percent=Decimal("5.00"),
     ) == ("상위", 5)
+
+
+def test_bus_density_percentile_displays_actual_quantity_rank() -> None:
+    assert PercentileService.build_metric_display_percentile(
+        metric_key="commute_bus_passenger_density",
+        rank_order=5,
+        cohort_size=100,
+        top_percent=Decimal("5.00"),
+    ) == ("하위", 5)
+    assert PercentileService.build_metric_display_percentile(
+        metric_key="commute_bus_passenger_density",
+        rank_order=96,
+        cohort_size=100,
+        top_percent=Decimal("96.00"),
+    ) == ("상위", 5)

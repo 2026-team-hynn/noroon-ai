@@ -830,7 +830,7 @@ def test_all_evaluative_categories_use_contrast_for_opposite_directions(
     )
 
 
-def test_low_bus_density_and_high_subway_access_are_connected() -> None:
+def test_low_bus_density_and_high_subway_access_are_both_positive() -> None:
     metrics = [
         {
             "metric_key": "subway_accessibility_score",

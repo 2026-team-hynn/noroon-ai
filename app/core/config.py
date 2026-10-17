@@ -28,10 +28,11 @@ class Settings(BaseSettings):
         # Batch
 
     DATA_VERSION: str = "2025"
-    FEATURE_VERSION: str = "2026.10"
+    FEATURE_VERSION: str = "2026.10-traffic-v3"
+    PERCENTILE_VERSION: str = "2026.10-percentile-v8"
     POPULATION_DATA_VERSION: str = "202607"
-    MODEL_VERSION: str = "basic-v2"
-    SIMILARITY_MODEL_VERSION: str = "similarity-v3"
+    MODEL_VERSION: str = "basic-v4"
+    SIMILARITY_MODEL_VERSION: str = "similarity-v5"
     SIMILARITY_TOP_N: int = 10
     HOUSING_DEAL_YMD: str = "202507"
     HOUSING_MIN_MONTHLY_RENT: int = 30
@@ -50,7 +51,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.6-flash"
     GEMINI_FILE_SEARCH_STORE_NAME: str = ""
     GEMINI_TIMEOUT_SECONDS: int = 90
-    SUMMARY_RULE_VERSION: str = "summary-rules-v1"
+    SUMMARY_RULE_VERSION: str = "summary-rules-v2"
 
     model_config = SettingsConfigDict(
         env_file=".env",

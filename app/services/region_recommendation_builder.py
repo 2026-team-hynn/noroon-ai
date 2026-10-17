@@ -1,4 +1,5 @@
 import math
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -8,12 +9,11 @@ from app.models.cleaned_dataset_value import CleanedDatasetValue
 from app.models.region import Region
 from app.models.region_feature import RegionFeature
 from app.models.region_similarity import RegionSimilarity
-from app.feature.feature_normalizer import FeatureNormalizer
+from app.feature.traffic_score import TrafficScoreCalculator
 from app.services.housing_value_formatter import format_housing_value
 
 
 class RegionRecommendationBuilder:
-
     TOP_N = 5
     SIMILARITY_MODEL_VERSION = settings.SIMILARITY_MODEL_VERSION
 
@@ -67,7 +67,9 @@ class RegionRecommendationBuilder:
         feature_version: str,
     ) -> tuple[dict[str, float], dict[str, str]]:
         rows = (
-            db.query(RegionFeature.region_code, RegionFeature.base_score, Region.region_name)
+            db.query(
+                RegionFeature.region_code, RegionFeature.base_score, Region.region_name
+            )
             .join(Region, Region.region_code == RegionFeature.region_code)
             .filter(RegionFeature.feature_version == feature_version)
             .all()
@@ -98,14 +100,10 @@ class RegionRecommendationBuilder:
             .all()
         )
         candidates = [
-            candidate_code
-            for (candidate_code,) in rows
-            if candidate_code in scores
+            candidate_code for (candidate_code,) in rows if candidate_code in scores
         ]
-        candidates.sort(
-            key=lambda code: (-scores[code], names.get(code, ""), code)
-        )
-        return cls._as_items(candidates[:cls.TOP_N], scores, names)
+        candidates.sort(key=lambda code: (-scores[code], names.get(code, ""), code))
+        return cls._as_items(candidates[: cls.TOP_N], scores, names)
 
     @classmethod
     def _load_housing_values(
@@ -139,9 +137,6 @@ class RegionRecommendationBuilder:
         if not bus_values or not subway_values:
             return {}
 
-        bus_min = min(bus_values.values())
-        bus_max = max(bus_values.values())
-        normalizer = FeatureNormalizer()
         traffic_scores = {
             region_code: float(traffic_score)
             for region_code, traffic_score in db.query(
@@ -152,14 +147,14 @@ class RegionRecommendationBuilder:
             )
         }
         common_codes = set(bus_values) & set(subway_values) & set(traffic_scores)
+        bus_p50, bus_p90 = TrafficScoreCalculator.bus_percentiles(
+            [Decimal(str(bus_values[code])) for code in common_codes]
+        )
         return {
             region_code: {
                 "bus_score": float(
-                    normalizer.normalize(
-                        metric_key=MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
-                        value=bus_values[region_code],
-                        min_value=bus_min,
-                        max_value=bus_max,
+                    TrafficScoreCalculator.bus_pressure_score(
+                        Decimal(str(bus_values[region_code])), bus_p50, bus_p90
                     )
                 ),
                 "subway_score": float(subway_values[region_code]),
@@ -187,11 +182,10 @@ class RegionRecommendationBuilder:
         ]
         distances = {
             code: math.sqrt(
-                0.5
+                float(TrafficScoreCalculator.BUS_WEIGHT)
                 * (profiles[code]["bus_score"] - source["bus_score"]) ** 2
-                + 0.5
-                * (profiles[code]["subway_score"] - source["subway_score"])
-                ** 2
+                + float(TrafficScoreCalculator.SUBWAY_WEIGHT)
+                * (profiles[code]["subway_score"] - source["subway_score"]) ** 2
             )
             for code in candidates
         }
@@ -268,7 +262,7 @@ class RegionRecommendationBuilder:
             )
         )
         return cls._as_items(
-            candidates[:cls.TOP_N],
+            candidates[: cls.TOP_N],
             scores=scores,
             names=names,
             values=values,

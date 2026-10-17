@@ -7,6 +7,8 @@ from app.core.constants.metric_definition import (
     CATEGORY_METRIC_WEIGHTS,
 )
 from app.feature.feature_normalizer import FeatureNormalizer
+from app.feature.traffic_score import TrafficScoreCalculator
+from app.core.constants.metric import MetricKey
 from app.models.cleaned_dataset_value import (
     CleanedDatasetValue,
 )
@@ -35,7 +37,7 @@ class FeatureBuilder:
         - Category Score는 Metric별 가중 평균
         - Base Score는 4개 Category Score의 평균
         - Education은 Convenience의 교육·여가시설에 포함
-        - Traffic은 출퇴근 시간대 버스 이용 밀도를 사용
+        - Traffic은 다지점 지하철 접근성에서 버스 밀도에 따라 최대 10점 감점
 
     Version 정책:
         - cleaned_dataset_value.data_version:
@@ -65,6 +67,7 @@ class FeatureBuilder:
         )
 
         features = []
+        bus_p50, bus_p90 = self._bus_density_percentiles(db)
 
         for (region_code,) in region_codes:
             noise_score = self._calculate_noise_score(
@@ -85,6 +88,8 @@ class FeatureBuilder:
             traffic_score = self._calculate_traffic_score(
                 db=db,
                 region_code=region_code,
+                bus_p50=bus_p50,
+                bus_p90=bus_p90,
             )
 
             base_score = self._calculate_base_score(
@@ -166,11 +171,66 @@ class FeatureBuilder:
         self,
         db: Session,
         region_code: str,
+        bus_p50: Decimal,
+        bus_p90: Decimal,
     ) -> Decimal:
-        return self._calculate_category_score(
-            db=db,
-            region_code=region_code,
-            metric_weights=CATEGORY_METRIC_WEIGHTS["traffic"],
+        bus = self._latest_metric_value(
+            db, region_code, MetricKey.COMMUTE_BUS_PASSENGER_DENSITY
+        )
+        subway = self._latest_metric_value(
+            db, region_code, MetricKey.SUBWAY_ACCESSIBILITY_SCORE
+        )
+        return TrafficScoreCalculator.calculate(
+            subway_score=subway,
+            bus_density=bus,
+            bus_p50=bus_p50,
+            bus_p90=bus_p90,
+        )
+
+    @staticmethod
+    def _latest_metric_value(
+        db: Session, region_code: str, metric_key: MetricKey
+    ) -> Decimal | None:
+        item = (
+            db.query(CleanedDatasetValue.metric_value)
+            .filter(
+                CleanedDatasetValue.region_code == region_code,
+                CleanedDatasetValue.metric_key == metric_key,
+            )
+            .order_by(CleanedDatasetValue.data_version.desc())
+            .first()
+        )
+        return (
+            Decimal(item.metric_value)
+            if item and item.metric_value is not None
+            else None
+        )
+
+    @staticmethod
+    def _bus_density_percentiles(db: Session) -> tuple[Decimal, Decimal]:
+        version = (
+            db.query(func.max(CleanedDatasetValue.data_version))
+            .filter(
+                CleanedDatasetValue.metric_key
+                == MetricKey.COMMUTE_BUS_PASSENGER_DENSITY
+            )
+            .scalar()
+        )
+        if version is None:
+            return Decimal("0"), Decimal("0")
+        rows = (
+            db.query(CleanedDatasetValue.metric_value)
+            .join(Region, Region.region_code == CleanedDatasetValue.region_code)
+            .filter(
+                Region.sido_code == "11",
+                CleanedDatasetValue.metric_key
+                == MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
+                CleanedDatasetValue.data_version == version,
+            )
+            .all()
+        )
+        return TrafficScoreCalculator.bus_percentiles(
+            [Decimal(row.metric_value) for row in rows if row.metric_value is not None]
         )
 
     # ==================================================

@@ -105,7 +105,7 @@ def test_metric_fallback_uses_composed_metric_states() -> None:
     )
 
 
-def test_metric_fallback_treats_lower_bus_density_as_better() -> None:
+def test_metric_fallback_describes_higher_bus_activity_without_calling_it_less_crowded() -> None:
     first = _summaries()
     second = _summaries()
     for category in first.values():
@@ -132,7 +132,7 @@ def test_metric_fallback_treats_lower_bus_density_as_better() -> None:
     ]
 
     assert AnalysisSummaryService._metric_fallback_sentence(regions) == (
-        "청운동은 신교동에 비해 출퇴근 시간대 버스 이용객이 비교적 적어요.",
+        "청운동은 신교동에 비해 출퇴근 시간대 버스 이용객이 더 많은 편이에요.",
         "commute_bus_passenger_density",
     )
 
