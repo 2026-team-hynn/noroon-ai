@@ -214,7 +214,7 @@ Content-Type: application/json
   "summary_type": "comparison",
   "region_codes": ["1111010100", "1111010200", "1111011500"],
   "summary_version": "summary-rules-v1",
-  "data_version": "2026.10-percentile-v5",
+  "data_version": "2026.10-percentile-v6",
   "summary": "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용객이 비교적 적은 편이고 생활 편의시설 접근성도 좋은 편이에요.\n세 동 모두 대규모 공사의 영향을 덜 받고 소음과 관련된 불편이 적은 편이에요.\n\n청운동은 생활 편의시설과 여가·교육시설이 다소 부족한 편이에요.\n신교동은 생활 편의시설과 의료시설이 다소 부족한 편이에요.\n사직동은 생활 편의시설과 여가·교육시설이 보통 수준이에요.",
   "mentioned_metrics": ["commute_bus_passenger_density", "subway_accessibility_score", "convenience_facility_count"],
   "data_warning": false
@@ -311,7 +311,7 @@ Content-Type: application/json
   "region_code": "1111010200",
   "region_name": "신교동",
   "summary_version": "summary-rules-v1",
-  "data_version": "2026.10-percentile-v5",
+  "data_version": "2026.10-percentile-v6",
   "summaries": {
     "traffic": {
       "summary": "출퇴근 시간대 버스 이용객이 비교적 적은 편이고 지하철 접근성이 좋은 편이에요.",
@@ -601,7 +601,7 @@ Content-Type: application/json
 {
   "region_code": "1111010100",
   "region_name": "청운효자동",
-  "calculation_version": "2026.10-percentile-v5",
+  "calculation_version": "2026.10-percentile-v6",
   "metrics": [
     {
       "category_key": "safety",

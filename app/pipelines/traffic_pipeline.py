@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -17,13 +16,14 @@ from app.repositories.raw_dataset_repository import (
 from app.services.collectors.bus_passenger_collector import (
     BusPassengerCollector,
 )
+from app.services.bus_passenger_allocation_service import (
+    BusPassengerAllocationService,
+)
 from app.services.traffic_cleaned_dataset_service import (
     TrafficCleanedDatasetService,
 )
 from app.core.constants.metric import MetricKey
 from app.utils.logger import get_logger
-
-from app.core.constants.dataset import DatasetCode
 
 logger = get_logger(__name__)
 
@@ -232,7 +232,7 @@ class TrafficPipeline:
         # 여기서 바로 DB에 저장하지 않는다.
         # --------------------------------------------------
 
-        region_metric_rows = defaultdict(list)
+        region_metric_totals: dict[str, dict[str, float]] = {}
 
         mapped_count = 0
         failed_count = 0
@@ -363,8 +363,8 @@ class TrafficPipeline:
             )
 
             district_metrics = {
-                "commute_in": commute_in,
-                "commute_out": commute_out,
+                MetricKey.BUS_MORNING_PASSENGER: commute_in,
+                MetricKey.BUS_EVENING_PASSENGER: commute_out,
             }
 
             region_codes = mapping[
@@ -385,59 +385,34 @@ class TrafficPipeline:
             )
 
             # --------------------------------------------------
-            # 행정동 Metric을 연결된 법정동별로 누적
+            # 행정동 Metric을 연결된 법정동 수로 나눈 뒤 누적한다.
+            # 면적도 같은 방식으로 배분되므로 승객 수와 면적의
+            # 분모·분자 기준이 일치한다.
             # --------------------------------------------------
-
-            for region_code in region_codes:
-
-                region_metric_rows[
-                    region_code
-                ].append(
-                    district_metrics
-                )
+            BusPassengerAllocationService.allocate(
+                region_totals=region_metric_totals,
+                region_codes=region_codes,
+                district_metrics=district_metrics,
+            )
 
             mapped_count += 1
 
         # --------------------------------------------------
-        # 7. 법정동별 행정동 Metric 평균 계산 및 저장
+        # 7. 법정동별 배분 Metric 합계 저장
         # --------------------------------------------------
 
         saved_region_count = 0
 
         for (
             region_code,
-            district_metrics_list,
-        ) in region_metric_rows.items():
-
-            if not district_metrics_list:
-                continue
-
-            commute_in = (
-                sum(
-                    item["commute_in"]
-                    for item in district_metrics_list
-                )
-                / len(district_metrics_list)
-            )
-
-            commute_out = (
-                sum(
-                    item["commute_out"]
-                    for item in district_metrics_list
-                )
-                / len(district_metrics_list)
-            )
-
-            region_metrics = {
-                MetricKey.BUS_MORNING_PASSENGER: commute_in,
-                MetricKey.BUS_EVENING_PASSENGER: commute_out,
-            }
+            region_metrics,
+        ) in region_metric_totals.items():
 
             logger.info(
-                "[%s] district_count=%s "
+                "[%s] metric_count=%s "
                 "final_metrics=%s",
                 region_code,
-                len(district_metrics_list),
+                len(region_metrics),
                 region_metrics,
             )
 

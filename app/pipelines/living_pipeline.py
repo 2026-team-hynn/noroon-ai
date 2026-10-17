@@ -36,6 +36,9 @@ from app.services.elementaryschool_aggregator import (
 from app.services.collectors.bus_passenger_collector import (
     BusPassengerCollector,
 )
+from app.services.bus_passenger_allocation_service import (
+    BusPassengerAllocationService,
+)
 
 from app.services.living_cleaned_dataset_service import (
     LivingCleanedDatasetService,
@@ -1446,7 +1449,7 @@ class LivingPipeline:
             len(raw_rows),
         )
 
-        region_metric_rows = defaultdict(list)
+        region_metric_totals: dict[str, dict[str, float]] = {}
 
         mapped_count = 0
         failed_count = 0
@@ -1563,73 +1566,26 @@ class LivingPipeline:
                 ),
             }
 
-            for region_code in mapping[
-                "region_codes"
-            ]:
-
-                region_metric_rows[
-                    region_code
-                ].append(
-                    district_metrics
-                )
+            BusPassengerAllocationService.allocate(
+                region_totals=region_metric_totals,
+                region_codes=mapping["region_codes"],
+                district_metrics=district_metrics,
+            )
 
             mapped_count += 1
 
-            saved_region_count = 0
+        saved_region_count = 0
 
-            for (
-                region_code,
-                district_metrics_list,
-            ) in region_metric_rows.items():
-
-                if not district_metrics_list:
-                    continue
-
-                morning_passenger = (
-                    sum(
-                        item[
-                            MetricKey.BUS_MORNING_PASSENGER
-                        ]
-                        for item in district_metrics_list
-                    )
-                    / len(district_metrics_list)
-                )
-
-                evening_passenger = (
-                    sum(
-                        item[
-                            MetricKey.BUS_EVENING_PASSENGER
-                        ]
-                        for item in district_metrics_list
-                    )
-                    / len(district_metrics_list)
-                )
-
-                LivingCleanedDatasetService.save_region_metrics(
-                    db=db,
-                    region_code=region_code,
-                    metrics={
-                        MetricKey.BUS_MORNING_PASSENGER: (
-                            morning_passenger
-                        ),
-                        MetricKey.BUS_EVENING_PASSENGER: (
-                            evening_passenger
-                        ),
-                    },
-                    data_version=data_version,
-                )
-
-                saved_region_count += 1
-
-            logger.info(
-                "Living Traffic metrics saved "
-                "(mapped=%s saved_regions=%s failed=%s "
-                "data_version=%s)",
-                mapped_count,
-                saved_region_count,
-                failed_count,
-                data_version,
+        for region_code, region_metrics in region_metric_totals.items():
+            LivingCleanedDatasetService.save_region_metrics(
+                db=db,
+                region_code=region_code,
+                metrics=region_metrics,
+                data_version=data_version,
             )
+            saved_region_count += 1
+
+        db.commit()
 
         logger.info(
             "Living Traffic metrics saved "
