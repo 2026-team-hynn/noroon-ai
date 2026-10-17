@@ -105,6 +105,38 @@ def test_metric_fallback_uses_composed_metric_states() -> None:
     )
 
 
+def test_metric_fallback_treats_lower_bus_density_as_better() -> None:
+    first = _summaries()
+    second = _summaries()
+    for category in first.values():
+        category["comparison_percentile"] = 50
+    for category in second.values():
+        category["comparison_percentile"] = 50
+    first["traffic"]["metric_states"][0].update(
+        metric_key="commute_bus_passenger_density",
+        comparison_percentile=10,
+    )
+    second["traffic"]["metric_states"][0].update(
+        metric_key="commute_bus_passenger_density",
+        comparison_percentile=90,
+    )
+    regions = [
+        {
+            "region_name": "청운동",
+            "analysis": {"summaries_json": first},
+        },
+        {
+            "region_name": "신교동",
+            "analysis": {"summaries_json": second},
+        },
+    ]
+
+    assert AnalysisSummaryService._metric_fallback_sentence(regions) == (
+        "청운동은 신교동에 비해 출퇴근 시간대 버스 이용객이 비교적 적어요.",
+        "commute_bus_passenger_density",
+    )
+
+
 def test_no_difference_sentence_returns_comparison_instead_of_error() -> None:
     regions = [
         {"region_name": "오곡동"},
@@ -259,8 +291,8 @@ def test_core_comparison_combines_same_focus_region() -> None:
     result = AnalysisSummaryService._compose_core_summary(
         [
             (
-                "사직동은 나머지 동에 비해 출퇴근 시간대 버스 이용이 "
-                "상대적으로 활발한 편이에요."
+                "사직동은 나머지 동에 비해 출퇴근 시간대 버스 이용객이 "
+                "비교적 적은 편이에요."
             ),
             "생활 편의시설 접근성도 다른 두 동보다 좋아요.",
         ],
@@ -277,8 +309,8 @@ def test_core_comparison_combines_same_focus_region() -> None:
     )
 
     assert result == (
-        "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용이 "
-        "활발한 편이고 생활 편의시설 접근성도 좋은 편이에요."
+        "사직동은 청운동과 신교동에 비해 출퇴근 시간대 버스 이용객이 "
+        "비교적 적은 편이고 생활 편의시설 접근성도 좋은 편이에요."
     )
 
 

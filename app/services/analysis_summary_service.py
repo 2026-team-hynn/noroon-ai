@@ -700,7 +700,9 @@ class AnalysisSummaryService:
             "convenience_facility_count": "생활 편의시설 접근성이 좋아요.",
             "medical_facility_count": "의료시설 접근성이 좋아요.",
             "education_leisure_facility_count": "여가·교육시설 접근성이 좋아요.",
-            "commute_bus_passenger_density": "출퇴근 시간대 버스 이용이 활발해요.",
+            "commute_bus_passenger_density": (
+                "출퇴근 시간대 버스 이용객이 비교적 적어요."
+            ),
             "subway_accessibility_score": "지하철 접근성이 좋아요.",
         }.get(metric_key)
         if phrase is None:

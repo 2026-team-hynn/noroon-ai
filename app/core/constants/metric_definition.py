@@ -124,7 +124,7 @@ METRIC_DEFINITIONS = (
         MetricKey.COMMUTE_BUS_PASSENGER_DENSITY,
         "출퇴근 시간대 버스 이용 밀도",
         "passengers_per_km2",
-        "higher_is_better",
+        "lower_is_better",
         Decimal("0.50"),
     ),
     MetricDefinition(
