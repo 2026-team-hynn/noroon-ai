@@ -535,11 +535,9 @@ class GeminiSummaryService:
                 ),
                 "is_zero": row.display_value == 0,
                 "display_value": float(row.display_value),
-                "comparison_percentile": float(
-                    row.top_percent
-                    if row.direction == "higher_is_better"
-                    else Decimal("100") - Decimal(row.top_percent)
-                ),
+                # top_percent는 metric direction을 반영해 이미 좋은 값부터
+                # 순위를 계산한 결과이므로 비교에서도 그대로 사용한다.
+                "comparison_percentile": float(row.top_percent),
             }
             metric["phrase"] = self._metric_phrase(
                 metric_key=row.metric_key,
@@ -917,7 +915,7 @@ class GeminiSummaryService:
             "safety": "안전 측면에서 양호해요.",
             "convenience": "생활 편의시설 접근성이 좋아요.",
             "noise": "소음 부담이 적은 편이에요.",
-            "traffic": "출퇴근 시간대 버스 이용이 활발한 편이에요.",
+            "traffic": "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
         }
         if additive:
             additive_phrases = {
@@ -930,7 +928,7 @@ class GeminiSummaryService:
                 "safety": "양호해요.",
                 "convenience": "좋아요.",
                 "noise": "적은 편이에요.",
-                "traffic": "활발한 편이에요.",
+                "traffic": "비교적 적은 편이에요.",
             }
             return (
                 f"{additive_phrases[category_key]} {weaker_region}보다 "
@@ -1007,16 +1005,16 @@ class GeminiSummaryService:
             ),
             "traffic": (
                 (
-                    "출퇴근 시간대 버스 이용이 활발하고",
-                    "출퇴근 시간대 버스 이용이 활발한 편이에요.",
+                    "출퇴근 시간대 버스 이용객이 비교적 적고",
+                    "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
                 ),
                 (
                     "출퇴근 시간대 버스 이용객은 보통 수준이고",
                     "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
                 ),
                 (
-                    "출퇴근 시간대 버스 이용이 비교적 적고",
-                    "출퇴근 시간대 버스 이용이 비교적 적은 편이에요.",
+                    "출퇴근 시간대 버스 이용객이 많고",
+                    "출퇴근 시간대 버스 이용객이 많은 편이에요.",
                 ),
             ),
         }
@@ -1049,8 +1047,8 @@ class GeminiSummaryService:
                 "소음 부담이 상대적으로 적은 편이에요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용이 상대적으로 적은 편이에요.",
-                "출퇴근 시간대 버스 이용이 상대적으로 활발한 편이에요.",
+                "출퇴근 시간대 버스 이용객이 상대적으로 많은 편이에요.",
+                "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
             ),
         }
         if additive:
@@ -1076,8 +1074,8 @@ class GeminiSummaryService:
                     "상대적으로 적은 편이에요.",
                 ),
                 "traffic": (
-                    "상대적으로 적은 편이에요.",
-                    "상대적으로 활발한 편이에요.",
+                    "상대적으로 많은 편이에요.",
+                    "비교적 적은 편이에요.",
                 ),
             }[category_key][0 if weaker else 1]
             comparative = relation.removesuffix("에 비해") + "보다"
@@ -1119,9 +1117,9 @@ class GeminiSummaryService:
                 "소음에 주의가 필요해요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용이 활발한 편이에요.",
+                "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
                 "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
-                "출퇴근 시간대 버스 이용이 비교적 적은 편이에요.",
+                "출퇴근 시간대 버스 이용객이 많은 편이에요.",
             ),
         }
         positive, average, caution = phrases[category_key]

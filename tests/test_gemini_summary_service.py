@@ -137,7 +137,7 @@ def test_category_summary_endpoint_supports_selected_categories(
             "data_version": "2026.08-percentile-v1",
             "summaries": {
                 "traffic": {
-                    "summary": "출퇴근 시간대 버스 이용이 활발한 편입니다.",
+                    "summary": "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
                     "mentioned_metrics": ["commute_bus_passenger_density"],
                     "data_warning": False,
                 }
@@ -795,9 +795,9 @@ def test_average_metric_is_treated_as_a_distinct_stage() -> None:
             "traffic",
             [
                 ("subway_accessibility_score", "high"),
-                ("commute_bus_passenger_density", "low"),
+                ("commute_bus_passenger_density", "high"),
             ],
-            "출퇴근 시간대 버스 이용객이 비교적 적은 편이지만 "
+            "출퇴근 시간대 버스 이용객이 많은 편이지만 "
             "지하철 접근성이 좋은 편이에요.",
         ),
     ],
@@ -827,6 +827,32 @@ def test_all_evaluative_categories_use_contrast_for_opposite_directions(
             category_metrics,
         )
         == expected
+    )
+
+
+def test_low_bus_density_and_high_subway_access_are_connected() -> None:
+    metrics = [
+        {
+            "metric_key": "subway_accessibility_score",
+            "level": "high",
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "subway_accessibility_score", "high", False
+            ),
+        },
+        {
+            "metric_key": "commute_bus_passenger_density",
+            "level": "low",
+            "is_zero": False,
+            "phrase": GeminiSummaryService._metric_phrase(
+                "commute_bus_passenger_density", "low", False
+            ),
+        },
+    ]
+
+    assert GeminiSummaryService.compose_category_summary("traffic", metrics) == (
+        "출퇴근 시간대 버스 이용객이 비교적 적은 편이고 "
+        "지하철 접근성이 좋은 편이에요."
     )
 
 

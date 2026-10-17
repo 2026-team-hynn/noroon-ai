@@ -2,6 +2,8 @@
 
 `subway_accessibility_score`는 교통 카테고리의 독립 metric이다. 기존
 `commute_bus_passenger_density`를 대체하거나 원천값 단계에서 합치지 않는다.
+교통 점수에서는 두 metric을 각각 50% 반영하며, 지하철 접근성은 높을수록,
+버스 승차 이용객 밀도는 낮을수록 높은 점수로 평가한다.
 
 ## 입력 snapshot
 

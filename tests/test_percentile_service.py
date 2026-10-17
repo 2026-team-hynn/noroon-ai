@@ -101,9 +101,12 @@ def test_display_percentile_last_place_is_not_zero() -> None:
         "flood_event_count",
         "noise_construction_site_count",
         "noise_complaint_count",
+        "commute_bus_passenger_density",
     ],
 )
-def test_negative_count_metrics_invert_only_display_label(metric_key: str) -> None:
+def test_lower_is_better_quantity_metrics_invert_only_display_label(
+    metric_key: str,
+) -> None:
     assert PercentileService.build_metric_display_percentile(
         metric_key=metric_key,
         rank_order=5,

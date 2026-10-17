@@ -21,6 +21,7 @@ class PercentileService:
         "flood_event_count",
         "noise_construction_site_count",
         "noise_complaint_count",
+        "commute_bus_passenger_density",
     }
 
     CATEGORY_SCORE_FIELDS = {
