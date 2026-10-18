@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.constants.metric_definition import METRIC_DEFINITIONS
+from app.feature.traffic_score import TrafficScoreCalculator
 from app.models.region import Region
 from app.models.region_category_percentile_snapshot import (
     RegionCategoryPercentileSnapshot,
@@ -43,6 +44,9 @@ class GeminiCategorySummaryOutput(BaseModel):
 class GeminiSummaryService:
     MAX_RETRY_COUNT = 3
     MAX_SUMMARY_METRICS = 2
+    # The bus score subtracts at most 10 points; these limits use actual points.
+    BUS_LOW_PENALTY_LIMIT = Decimal("3")
+    BUS_HIGH_PENALTY_LIMIT = Decimal("7")
     AGE_METRIC_KEYS = {
         "population_age_under_20_ratio",
         "population_age_20_39_ratio",
@@ -519,6 +523,29 @@ class GeminiSummaryService:
         population_candidates: dict[str, list[tuple[Decimal, dict]]] = {
             code: [] for code in region_codes
         }
+        bus_rows = [
+            row
+            for row in metric_rows
+            if row.metric_key == "commute_bus_passenger_density"
+        ]
+        bus_p50 = bus_p90 = Decimal("0")
+        if bus_rows:
+            bus_data_version = max(row.data_version for row in bus_rows)
+            bus_values = (
+                db.query(RegionMetricPercentileSnapshot.comparison_value)
+                .filter(
+                    RegionMetricPercentileSnapshot.metric_key
+                    == "commute_bus_passenger_density",
+                    RegionMetricPercentileSnapshot.calculation_version
+                    == calculation_version,
+                    RegionMetricPercentileSnapshot.data_version
+                    == bus_data_version,
+                )
+                .all()
+            )
+            bus_p50, bus_p90 = TrafficScoreCalculator.bus_percentiles(
+                [Decimal(value) for (value,) in bus_values]
+            )
 
         for row in metric_rows:
             definition = definitions.get(row.metric_key)
@@ -539,10 +566,20 @@ class GeminiSummaryService:
                 # 순위를 계산한 결과이므로 비교에서도 그대로 사용한다.
                 "comparison_percentile": float(row.top_percent),
             }
+            bus_congestion_tier = None
+            if row.metric_key == "commute_bus_passenger_density":
+                bus_congestion_tier = self._bus_congestion_tier(
+                    density=Decimal(row.comparison_value),
+                    top_percent=Decimal(row.top_percent),
+                    p50=bus_p50,
+                    p90=bus_p90,
+                )
+                metric["bus_congestion_tier"] = bus_congestion_tier
             metric["phrase"] = self._metric_phrase(
                 metric_key=row.metric_key,
                 level=metric["level"],
                 is_zero=metric["is_zero"],
+                bus_congestion_tier=bus_congestion_tier,
             )
             if definition.category_key == "population":
                 population_candidates[row.region_code].append(
@@ -622,11 +659,35 @@ class GeminiSummaryService:
             "average": 0,
         }[metric["level"]]
 
+    @classmethod
+    def _bus_congestion_tier(
+        cls,
+        density: Decimal,
+        top_percent: Decimal,
+        p50: Decimal,
+        p90: Decimal,
+    ) -> str:
+        pressure = TrafficScoreCalculator.bus_pressure_score(density, p50, p90)
+        penalty = TrafficScoreCalculator.BUS_MAX_PENALTY * pressure / Decimal(
+            "100"
+        )
+        if penalty >= cls.BUS_HIGH_PENALTY_LIMIT:
+            return "very_congested"
+        if penalty >= cls.BUS_LOW_PENALTY_LIMIT:
+            return "congested"
+        if penalty > 0:
+            return "slightly_penalized"
+        # With no penalty, distinguish the lowest-density quartile from P25–P50.
+        if top_percent <= Decimal("25"):
+            return "quiet"
+        return "not_congested"
+
     @staticmethod
     def _metric_phrase(
         metric_key: str,
         level: str,
         is_zero: bool,
+        bus_congestion_tier: str | None = None,
     ) -> str:
         high = level in {"very_high", "high"}
         low = level in {"very_low", "low"}
@@ -674,6 +735,17 @@ class GeminiSummaryService:
             return f"{facility}은 보통 수준이에요."
 
         if metric_key == "commute_bus_passenger_density":
+            if bus_congestion_tier is not None:
+                return {
+                    "very_congested": "출퇴근 시간대 버스 이용객이 많아 매우 혼잡해요.",
+                    "congested": "출퇴근 시간대 버스 이용객이 많아 혼잡해요.",
+                    "slightly_penalized": "출퇴근 시간대 버스 이용객은 많은 편이에요.",
+                    "not_congested": (
+                        "출퇴근 시간대 버스 이용객 수는 보통 수준이지만 "
+                        "혼잡하지는 않아요."
+                    ),
+                    "quiet": "출퇴근 시간대 버스 이용객 수가 적고 한적해요.",
+                }[bus_congestion_tier]
             if high:
                 return "출퇴근 시간대 버스 이용객이 많은 편이에요."
             if low:
@@ -885,14 +957,16 @@ class GeminiSummaryService:
         context_sentence = None
         if len(comparison_group) == 2 and category_key != "convenience":
             region_group = f"{comparison_group[0]}과 {comparison_group[1]}은"
-            category_label = {
-                "safety": "안전 측면",
-                "noise": "소음 부담 측면",
-                "traffic": "출퇴근 시간대 버스 이용 측면",
-            }[category_key]
-            context_sentence = (
-                f"{region_group} {category_label}에서 비슷한 편이에요."
-            )
+            if category_key == "traffic":
+                context_sentence = f"{region_group} 교통 여건이 비슷한 편이에요."
+            else:
+                category_label = {
+                    "safety": "안전 측면",
+                    "noise": "소음 부담 측면",
+                }[category_key]
+                context_sentence = (
+                    f"{region_group} {category_label}에서 비슷한 편이에요."
+                )
 
         return {
             "category_key": category_key,
@@ -915,20 +989,20 @@ class GeminiSummaryService:
             "safety": "안전 측면에서 양호해요.",
             "convenience": "생활 편의시설 접근성이 좋아요.",
             "noise": "소음 부담이 적은 편이에요.",
-            "traffic": "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
+            "traffic": "교통 여건이 상대적으로 좋아요.",
         }
         if additive:
             additive_phrases = {
                 "safety": "안전 측면에서도",
                 "convenience": "생활 편의시설 접근성도",
                 "noise": "소음 부담도",
-                "traffic": "출퇴근 시간대 버스 이용도",
+                "traffic": "교통 여건도",
             }
             predicate = {
                 "safety": "양호해요.",
                 "convenience": "좋아요.",
                 "noise": "적은 편이에요.",
-                "traffic": "비교적 적은 편이에요.",
+                "traffic": "상대적으로 좋아요.",
             }
             return (
                 f"{additive_phrases[category_key]} {weaker_region}보다 "
@@ -1005,16 +1079,16 @@ class GeminiSummaryService:
             ),
             "traffic": (
                 (
-                    "출퇴근 시간대 버스 이용객이 비교적 적고",
-                    "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
+                    "교통 여건이 양호하고",
+                    "교통 여건이 양호한 편이에요.",
                 ),
                 (
-                    "출퇴근 시간대 버스 이용객은 보통 수준이고",
-                    "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
+                    "교통 여건은 보통 수준이고",
+                    "교통 여건은 보통 수준이에요.",
                 ),
                 (
-                    "출퇴근 시간대 버스 이용객이 많고",
-                    "출퇴근 시간대 버스 이용객이 많은 편이에요.",
+                    "교통 여건이 다소 아쉽고",
+                    "교통 여건이 다소 아쉬운 편이에요.",
                 ),
             ),
         }
@@ -1047,8 +1121,8 @@ class GeminiSummaryService:
                 "소음 부담이 상대적으로 적은 편이에요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용객이 상대적으로 많은 편이에요.",
-                "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
+                "교통 여건이 상대적으로 아쉬운 편이에요.",
+                "교통 여건이 상대적으로 좋은 편이에요.",
             ),
         }
         if additive:
@@ -1058,7 +1132,7 @@ class GeminiSummaryService:
                     "생활 편의시설도" if weaker else "생활 편의시설 접근성도"
                 ),
                 "noise": "소음 측면에서도" if weaker else "소음 부담도",
-                "traffic": "출퇴근 시간대 버스 이용도",
+                "traffic": "교통 여건도",
             }[category_key]
             predicate = {
                 "safety": (
@@ -1074,8 +1148,8 @@ class GeminiSummaryService:
                     "상대적으로 적은 편이에요.",
                 ),
                 "traffic": (
-                    "상대적으로 많은 편이에요.",
-                    "비교적 적은 편이에요.",
+                    "상대적으로 아쉬운 편이에요.",
+                    "상대적으로 좋은 편이에요.",
                 ),
             }[category_key][0 if weaker else 1]
             comparative = relation.removesuffix("에 비해") + "보다"
@@ -1117,9 +1191,9 @@ class GeminiSummaryService:
                 "소음에 주의가 필요해요.",
             ),
             "traffic": (
-                "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요.",
-                "출퇴근 시간대 버스 이용객은 보통 수준이에요.",
-                "출퇴근 시간대 버스 이용객이 많은 편이에요.",
+                "교통 여건이 양호한 편이에요.",
+                "교통 여건은 보통 수준이에요.",
+                "교통 여건이 다소 아쉬운 편이에요.",
             ),
         }
         positive, average, caution = phrases[category_key]
@@ -1301,8 +1375,8 @@ class GeminiSummaryService:
                 "restaurant_count",
             ),
             "traffic": (
-                "commute_bus_passenger_density",
                 "subway_accessibility_score",
+                "commute_bus_passenger_density",
             ),
         }.get(category_key)
         if metric_order is None:
@@ -1312,7 +1386,9 @@ class GeminiSummaryService:
             metrics[: cls.MAX_SUMMARY_METRICS],
             key=lambda metric: order.get(metric["metric_key"], len(order)),
         )
-        if category_key in {"safety", "convenience", "traffic"} and all(
+        if category_key == "traffic":
+            return cls._compose_traffic_summary(selected)
+        if category_key in {"safety", "convenience"} and all(
             metric["level"] == "average" for metric in selected
         ):
             return cls._compose_all_average_summary(selected)
@@ -1330,6 +1406,37 @@ class GeminiSummaryService:
             combined,
             metric_phrases=phrases,
         )
+
+    @classmethod
+    def _compose_traffic_summary(cls, metrics: list[dict]) -> str:
+        if len(metrics) == 1:
+            return metrics[0]["phrase"]
+
+        subway, bus = metrics
+        subway_phrase = subway["phrase"]
+        if subway_phrase == "지하철 이용이 다소 제한적인 지역이에요.":
+            subway_phrase = "지하철 이용이 다소 제한적이에요."
+
+        bus_tier = bus.get("bus_congestion_tier")
+        bus_negative = bus_tier in {
+            "slightly_penalized", "congested", "very_congested"
+        } or (
+            bus_tier is None and bus["level"] in {"high", "very_high"}
+        )
+        subway_negative = subway["level"] in {"low", "very_low"}
+        contrast = (
+            subway_negative and not bus_negative
+        ) or (not subway_negative and bus_negative)
+        first_clause = (
+            cls._as_contrast_clause(subway_phrase)
+            if contrast
+            else cls._as_connected_clause(subway_phrase)
+        )
+        bus_phrase = bus["phrase"].replace(
+            "보통 수준이지만 혼잡하지는 않아요.",
+            "보통 수준이라 혼잡하지는 않아요.",
+        )
+        return f"{first_clause} {bus_phrase}"
 
     @classmethod
     def _has_contrasting_metrics(cls, metrics: list[dict]) -> bool:

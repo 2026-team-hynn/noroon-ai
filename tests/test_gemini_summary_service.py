@@ -3,6 +3,7 @@ from decimal import Decimal
 import pytest
 from unittest.mock import Mock
 
+from app.feature.traffic_score import TrafficScoreCalculator
 from app.services.gemini_summary_service import (
     GeminiCategorySummaryItem,
     GeminiCategorySummaryOutput,
@@ -659,8 +660,198 @@ def test_traffic_summary_uses_bus_passenger_keyword() -> None:
     )
 
     assert summary == (
-        "출퇴근 시간대 버스 이용객과 지하철 접근성은 모두 보통 수준이에요."
+        "지하철 접근성은 보통 수준이고 "
+        "출퇴근 시간대 버스 이용객은 보통 수준이에요."
     )
+
+
+@pytest.mark.parametrize(
+    ("density", "top_percent", "expected_tier", "expected_phrase"),
+    [
+        (
+            "1000", "100", "very_congested",
+            "출퇴근 시간대 버스 이용객이 많아 매우 혼잡해요.",
+        ),
+        (
+            "300", "70", "congested",
+            "출퇴근 시간대 버스 이용객이 많아 혼잡해요.",
+        ),
+        (
+            "150", "60", "slightly_penalized",
+            "출퇴근 시간대 버스 이용객은 많은 편이에요.",
+        ),
+        (
+            "80", "40", "not_congested",
+            "출퇴근 시간대 버스 이용객 수는 보통 수준이지만 혼잡하지는 않아요.",
+        ),
+        (
+            "20", "10", "quiet",
+            "출퇴근 시간대 버스 이용객 수가 적고 한적해요.",
+        ),
+    ],
+)
+def test_traffic_summary_uses_actual_bus_penalty_and_subway_first(
+    density: str,
+    top_percent: str,
+    expected_tier: str,
+    expected_phrase: str,
+) -> None:
+    tier = GeminiSummaryService._bus_congestion_tier(
+        density=Decimal(density),
+        top_percent=Decimal(top_percent),
+        p50=Decimal("100"),
+        p90=Decimal("1000"),
+    )
+    assert tier == expected_tier
+    bus_phrase = GeminiSummaryService._metric_phrase(
+        "commute_bus_passenger_density",
+        "average",
+        False,
+        bus_congestion_tier=tier,
+    )
+    assert bus_phrase == expected_phrase
+    summary = GeminiSummaryService.compose_category_summary(
+        "traffic",
+        [
+            {
+                "metric_key": "commute_bus_passenger_density",
+                "level": "average",
+                "phrase": bus_phrase,
+                "bus_congestion_tier": tier,
+            },
+            {
+                "metric_key": "subway_accessibility_score",
+                "level": "high",
+                "phrase": "지하철 접근성이 좋은 편이에요.",
+            },
+        ],
+    )
+    connector = (
+        "좋은 편이지만" if tier in {
+            "slightly_penalized", "congested", "very_congested"
+        }
+        else "좋은 편이고"
+    )
+    combined_bus_phrase = expected_phrase.replace(
+        "보통 수준이지만 혼잡하지는 않아요.",
+        "보통 수준이라 혼잡하지는 않아요.",
+    )
+    assert summary == f"지하철 접근성이 {connector} {combined_bus_phrase}"
+    assert summary.count(".") == 1
+
+
+@pytest.mark.parametrize(
+    ("subway_level", "subway_phrase", "when_bus_negative", "otherwise"),
+    [
+        (
+            "high", "지하철 접근성이 좋은 편이에요.",
+            "지하철 접근성이 좋은 편이지만",
+            "지하철 접근성이 좋은 편이고",
+        ),
+        (
+            "average", "지하철 접근성은 보통 수준이에요.",
+            "지하철 접근성은 보통 수준이지만",
+            "지하철 접근성은 보통 수준이고",
+        ),
+        (
+            "low", "지하철 이용이 다소 제한적인 지역이에요.",
+            "지하철 이용이 다소 제한적이고",
+            "지하철 이용이 다소 제한적이지만",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("bus_tier", "bus_phrase"),
+    [
+        ("very_congested", "출퇴근 시간대 버스 이용객이 많아 매우 혼잡해요."),
+        ("congested", "출퇴근 시간대 버스 이용객이 많아 혼잡해요."),
+        ("slightly_penalized", "출퇴근 시간대 버스 이용객은 많은 편이에요."),
+        (
+            "not_congested",
+            "출퇴근 시간대 버스 이용객 수는 보통 수준이라 혼잡하지는 않아요.",
+        ),
+        ("quiet", "출퇴근 시간대 버스 이용객 수가 적고 한적해요."),
+    ],
+)
+def test_all_fifteen_traffic_sentences_are_single_sentences(
+    subway_level: str,
+    subway_phrase: str,
+    when_bus_negative: str,
+    otherwise: str,
+    bus_tier: str,
+    bus_phrase: str,
+) -> None:
+    is_bus_negative = bus_tier in {
+        "slightly_penalized", "congested", "very_congested"
+    }
+    expected_first_clause = when_bus_negative if is_bus_negative else otherwise
+    summary = GeminiSummaryService.compose_category_summary(
+        "traffic",
+        [
+            {
+                "metric_key": "commute_bus_passenger_density",
+                "level": "average",
+                "phrase": GeminiSummaryService._metric_phrase(
+                    "commute_bus_passenger_density",
+                    "average",
+                    False,
+                    bus_congestion_tier=bus_tier,
+                ),
+                "bus_congestion_tier": bus_tier,
+            },
+            {
+                "metric_key": "subway_accessibility_score",
+                "level": subway_level,
+                "phrase": subway_phrase,
+            },
+        ],
+    )
+
+    assert summary == f"{expected_first_clause} {bus_phrase}"
+    assert summary.count(".") == 1
+
+
+@pytest.mark.parametrize(
+    ("pressure", "expected"),
+    [
+        ("0", "not_congested"),
+        ("29.99", "slightly_penalized"),
+        ("30", "congested"),
+        ("69.99", "congested"),
+        ("70", "very_congested"),
+    ],
+)
+def test_bus_congestion_penalty_boundaries(
+    monkeypatch: pytest.MonkeyPatch,
+    pressure: str,
+    expected: str,
+) -> None:
+    monkeypatch.setattr(
+        TrafficScoreCalculator,
+        "bus_pressure_score",
+        staticmethod(lambda density, p50, p90: Decimal(pressure)),
+    )
+    assert GeminiSummaryService._bus_congestion_tier(
+        density=Decimal("100"),
+        top_percent=Decimal("40"),
+        p50=Decimal("100"),
+        p90=Decimal("1000"),
+    ) == expected
+
+
+def test_no_bus_penalty_uses_bottom_quartile_boundary() -> None:
+    assert GeminiSummaryService._bus_congestion_tier(
+        density=Decimal("80"),
+        top_percent=Decimal("25"),
+        p50=Decimal("100"),
+        p90=Decimal("1000"),
+    ) == "quiet"
+    assert GeminiSummaryService._bus_congestion_tier(
+        density=Decimal("80"),
+        top_percent=Decimal("25.01"),
+        p50=Decimal("100"),
+        p90=Decimal("1000"),
+    ) == "not_congested"
 
 
 def test_convenience_summary_uses_qualitative_facility_phrases() -> None:
@@ -797,8 +988,8 @@ def test_average_metric_is_treated_as_a_distinct_stage() -> None:
                 ("subway_accessibility_score", "high"),
                 ("commute_bus_passenger_density", "high"),
             ],
-            "출퇴근 시간대 버스 이용객이 많은 편이지만 "
-            "지하철 접근성이 좋은 편이에요.",
+            "지하철 접근성이 좋은 편이지만 "
+            "출퇴근 시간대 버스 이용객이 많은 편이에요.",
         ),
     ],
 )
@@ -851,8 +1042,8 @@ def test_low_bus_density_and_high_subway_access_are_both_positive() -> None:
     ]
 
     assert GeminiSummaryService.compose_category_summary("traffic", metrics) == (
-        "출퇴근 시간대 버스 이용객이 비교적 적은 편이고 "
-        "지하철 접근성이 좋은 편이에요."
+        "지하철 접근성이 좋은 편이고 "
+        "출퇴근 시간대 버스 이용객이 비교적 적은 편이에요."
     )
 
 

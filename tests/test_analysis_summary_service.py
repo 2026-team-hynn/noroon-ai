@@ -105,7 +105,7 @@ def test_metric_fallback_uses_composed_metric_states() -> None:
     )
 
 
-def test_metric_fallback_describes_higher_bus_activity_without_calling_it_less_crowded() -> None:
+def test_metric_fallback_describes_lower_bus_activity() -> None:
     first = _summaries()
     second = _summaries()
     for category in first.values():
@@ -132,7 +132,7 @@ def test_metric_fallback_describes_higher_bus_activity_without_calling_it_less_c
     ]
 
     assert AnalysisSummaryService._metric_fallback_sentence(regions) == (
-        "청운동은 신교동에 비해 출퇴근 시간대 버스 이용객이 더 많은 편이에요.",
+        "청운동은 신교동에 비해 출퇴근 시간대 버스 이용객이 더 적어요.",
         "commute_bus_passenger_density",
     )
 
@@ -221,6 +221,66 @@ def test_comparison_with_category_difference_keeps_region_paragraphs() -> None:
 
     assert "청운동은 앞서 설명한 공통 특성을 보여요." in result["summary"]
     assert "신교동은 앞서 설명한 공통 특성을 보여요." in result["summary"]
+
+
+def test_traffic_comparison_uses_congestion_phrases_without_mislabeling_score() -> None:
+    first = _summaries()
+    second = _summaries()
+    for summaries in (first, second):
+        for category_key, category in summaries.items():
+            if category_key != "traffic":
+                category["comparison_percentile"] = 50
+    first["traffic"].update(
+        comparison_percentile=10,
+        summary=(
+            "지하철 접근성이 좋은 편이고 "
+            "출퇴근 시간대 버스 이용객 수가 적고 한적해요."
+        ),
+    )
+    second["traffic"].update(
+        comparison_percentile=90,
+        summary=(
+            "지하철 이용이 다소 제한적이고 "
+            "출퇴근 시간대 버스 이용객이 많아 매우 혼잡해요."
+        ),
+    )
+    analyses = [
+        {
+            "region_code": code,
+            "region_name": name,
+            "summaries_json": summaries,
+            "data_warning": False,
+        }
+        for code, name, summaries in (
+            ("1111010100", "청운동", first),
+            ("1111010200", "신교동", second),
+        )
+    ]
+    service = AnalysisSummaryService()
+    service.composer = type(
+        "FakeComposer",
+        (),
+        {
+            "build": lambda self, db, codes: {
+                "calculation_version": "2026.10-percentile-v8",
+                "analyses": analyses,
+            }
+        },
+    )()
+
+    result = service.build_comparison(
+        object(), ["1111010100", "1111010200"]
+    )
+
+    assert "청운동은 신교동에 비해 교통 여건이 상대적으로 좋은 편이에요." in result[
+        "summary"
+    ]
+    assert "지하철 접근성이 좋은 편이고 출퇴근 시간대 버스 이용객 수가 적고 한적해요." in result[
+        "summary"
+    ]
+    assert "지하철 이용이 다소 제한적이고 출퇴근 시간대 버스 이용객이 많아 매우 혼잡해요." in result[
+        "summary"
+    ]
 
 
 def test_repeated_comparison_subject_uses_additive_sentence() -> None:
@@ -323,8 +383,8 @@ def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
             item["summary"] = f"{region_name} {category_key} 문장이에요."
         if index < 2:
             summaries["traffic"]["summary"] = (
-                "출퇴근 시간대 버스 이용객은 보통 수준이지만 "
-                "지하철 이용이 다소 제한적인 지역이에요."
+                "지하철 이용이 다소 제한적이지만 "
+                "출퇴근 시간대 버스 이용객 수는 보통 수준이라 혼잡하지는 않아요."
             )
         regions.append(
             {
@@ -339,8 +399,8 @@ def test_pair_common_summary_is_used_when_three_way_common_is_missing() -> None:
     )
 
     assert common == (
-        "청운동과 신교동은 출퇴근 시간대 버스 이용객이 보통 수준이지만 "
-        "지하철 이용이 다소 제한적인 지역이에요."
+        "청운동과 신교동은 지하철 이용이 다소 제한적이지만 "
+        "출퇴근 시간대 버스 이용객 수는 보통 수준이라 혼잡하지는 않아요."
     )
     assert excluded["0"] == {"traffic"}
     assert excluded["1"] == {"traffic"}

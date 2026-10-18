@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.6-flash"
     GEMINI_FILE_SEARCH_STORE_NAME: str = ""
     GEMINI_TIMEOUT_SECONDS: int = 90
-    SUMMARY_RULE_VERSION: str = "summary-rules-v2"
+    SUMMARY_RULE_VERSION: str = "summary-rules-v3"
 
     model_config = SettingsConfigDict(
         env_file=".env",
