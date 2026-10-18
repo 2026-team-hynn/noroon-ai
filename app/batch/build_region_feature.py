@@ -1,8 +1,6 @@
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.feature_service import FeatureService
-
-
-FEATURE_VERSION = "2026.10"
 
 
 def main():
@@ -13,7 +11,7 @@ def main():
 
         saved_count = service.build(
             db=db,
-            feature_version=FEATURE_VERSION,
+            feature_version=settings.FEATURE_VERSION,
         )
 
         print("===== region feature =====")

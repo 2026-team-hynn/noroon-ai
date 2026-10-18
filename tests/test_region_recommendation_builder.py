@@ -31,7 +31,7 @@ def test_traffic_recommendation_uses_bus_and_subway_together() -> None:
         "구산동",
     ]
     assert recommendations[0]["comparison_value"] == 69.1
-    assert recommendations[0]["difference"] == 0.7
+    assert recommendations[0]["difference"] == 0.2
 
 
 def test_recommendation_response_uses_traffic_key() -> None:

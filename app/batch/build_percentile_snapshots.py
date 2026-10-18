@@ -28,7 +28,7 @@ def run(
 
     try:
         resolved_calculation_version = (
-            calculation_version or f"{feature_version}-percentile-v6"
+            calculation_version or settings.PERCENTILE_VERSION
         )
         result = PercentileService().build(
             db=db,
